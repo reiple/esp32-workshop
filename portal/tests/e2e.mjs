@@ -37,6 +37,7 @@ async function evaluate(expr) {
   if (r.exceptionDetails) throw new Error('evaluate 실패: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
   return r.result.value;
 }
+const listeners = [];
 async function go(hash, reload = false) {
   // 해시만 다른 주소로 navigate 하면 문서를 다시 불러오지 않으므로, 주소를 바꾼 뒤 강제로 새로고침한다
   if (reload) { await send('Page.navigate', { url: BASE + '/' + hash }); await sleep(300); await send('Page.reload', { ignoreCache: true }); await sleep(900); }
@@ -65,8 +66,10 @@ try {
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
+    if (m.method) for (const fn of listeners) fn(m);
     if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(m.error.message)) : p.res(m.result); }
-    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if (m.method === 'Runtime.exceptionThrown') { const x = m.params.exceptionDetails, frames = (x.stackTrace?.callFrames || []).slice(0, 3).map(f => `${f.functionName || '(익명)'}:${f.lineNumber + 1}`);
+      errors.push((x.exception?.description || x.text) + (frames.length ? ' @ ' + frames.join(' < ') : '')); }
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value ?? a.description).join(' '));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text + ' ' + (m.params.entry.url || ''));
   };
@@ -89,11 +92,13 @@ try {
     await go('#roadmap');
     check('월드맵 배송의 항구 진행도 1/3 (OLED 7핀 도착)', await evaluate(`[...document.querySelectorAll('.node')][3].querySelector('.exp-label').textContent.includes('1 / 3')`));
     await shot('synced-inventory');
+    await go('#people/zoltas');
+    check('동기화 데이터로 Zoltas님 의뢰 목록 (케이스 2개)', await evaluate(`document.querySelectorAll('.jobs .req li').length`) === 2);
     check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
     throw Object.assign(new Error('done'), { done: true });
   }
 
-  const routes = ['home', 'quests', 'inventory', 'pinout', 'guides', 'roadmap', 'log', 'links'];
+  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links'];
   for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['mobile', 390, 844, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
     await go('#home', true);
@@ -161,6 +166,58 @@ try {
   await evaluate(`document.querySelector('[data-item-id="devkitc"]').click()`);
   check('구매처 링크는 새 탭 + noopener', await evaluate(`(() => { const a = document.querySelector('#item-dialog a.ext'); return a.target === '_blank' && a.rel.includes('noopener') && a.href.startsWith('https://'); })()`));
 
+  // 주요 인물
+  await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
+  await evaluate(`document.querySelector('[data-item-id="bobo-case"]').click()`);
+  await sleep(200);
+  check('케이스 상세 창에 제작자 Zoltas님 연결', await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]')?.textContent.includes('Zoltas님')`) === true);
+  await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]').click()`);
+  await sleep(400);
+  check('제작자 링크로 인물 소개로 이동', await evaluate(`location.hash === '#people/zoltas' && !document.querySelector('#item-dialog')?.open && document.activeElement?.id === 'person-zoltas'`) === true);
+  const person = await evaluate(`({ name: document.querySelector('.person-name')?.textContent, jobs: document.querySelectorAll('.jobs .req li').length,
+    waiting: [...document.querySelectorAll('.jobs .req .badge')].filter(b => b.textContent === '제작 대기').length,
+    portrait: (() => { const c = document.querySelector('canvas[data-portrait]'); return c.width === 48 && c.getContext('2d').getImageData(24, 20, 1, 1).data[3] === 255; })() })`);
+  check('Zoltas님 소개: 초상화 + 의뢰 목록(케이스 2개, 제작 대기 2)', person.name === 'Zoltas님' && person.portrait && person.jobs === 2 && person.waiting === 2, JSON.stringify(person));
+  await shot('desktop-people-zoltas');
+  await go('#quests', true);
+  check('퀘스트 카드에 출력 의뢰 중 표시', (await evaluate(`document.querySelector('#quest-robot').textContent`)).includes('Zoltas님께 출력 의뢰 중'));
+  await evaluate(`document.querySelector('#quest-robot .npc-note a').click()`);
+  await sleep(400);
+  check('퀘스트 카드의 인물 링크로 이동', await evaluate(`location.hash === '#people/zoltas' && document.activeElement?.id === 'person-zoltas'`) === true);
+  await go('#people/nobody', true);
+  check('없는 인물 주소는 오류 없이 인물 목록 표시', await evaluate(`document.querySelector('main h1')?.textContent === '주요 인물' && !!document.querySelector('.person')`) === true);
+
+  // parts.json 은 신뢰하지 않는다: 응답을 가로채 악성·이상 값을 넣어 본다
+  const serve = async body => {
+    const onPause = async m => { if (m.method === 'Fetch.requestPaused') await send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }); };
+    listeners.push(onPause);
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*/data/parts.json*' }] });
+    return async () => { await send('Fetch.disable'); listeners.splice(listeners.indexOf(onPause), 1); };
+  };
+  const base = { id: 'bobo-case', name: 'BOBO 3.0 케이스', spec: 'x', status: 'printing', category: 'case', quests: ['robot'] };
+  let stop = await serve({ syncedAt: new Date().toISOString(), parts: [base, { ...base, id: 'x" onmouseover="alert(1)', name: '주입' }] });
+  await go('#inventory', true);
+  check('악성 id 가 있으면 동기화 데이터 전체를 버리고 내장 데이터 사용', await evaluate(`document.querySelectorAll('#inv-grid .slot').length === 11 && !document.querySelector('[onmouseover]') && document.querySelector('#footer-meta').textContent.includes('내장 데이터')`) === true);
+  await stop();
+  stop = await serve({ syncedAt: new Date().toISOString(), parts: [base, { ...base, id: 'toString-state', status: 'toString' }] });
+  await go('#inventory', true);
+  check('상속 프로퍼티 상태(toString)는 거부', await evaluate(`document.querySelectorAll('#inv-grid .slot').length`) === 11);
+  await stop();
+  stop = await serve({ syncedAt: new Date().toISOString(), parts: [
+    { ...base, price: '<img src=x>', url: 'javascript:alert(1)', note: '<b>메모</b>', extra: '<script>' },
+    { ...base, id: 'wroom-case', name: 'WROOM 케이스', status: 'owned' }] });
+  await go('#inventory', true);
+  await evaluate(`document.querySelector('[data-item-id="bobo-case"]').click()`);
+  await sleep(200);
+  const evil = await evaluate(`({ slots: document.querySelectorAll('#inv-grid .slot').length, img: !!document.querySelector('#item-dialog img'),
+    b: !!document.querySelector('#item-dialog b:not(.x)') && [...document.querySelectorAll('#item-dialog b')].some(b => b.textContent === '메모'),
+    js: [...document.querySelectorAll('a')].some(a => a.href.startsWith('javascript:')), note: document.querySelector('#item-dialog').textContent.includes('<b>메모</b>') })`);
+  check('가격 문자열·javascript 링크는 버리고, 메모 HTML 은 글자로 표시', evil.slots === 2 && !evil.img && !evil.b && !evil.js && evil.note, JSON.stringify(evil));
+  await go('#people/zoltas');
+  check('동기화 데이터 기준 의뢰 상태 (제작 대기 1 · 완성 1)', await evaluate(`document.querySelector('.jobs .fine').textContent`) === '제작 대기 1 · 완성 1');
+  await stop();
+
   // 수련장 · 배선도
   await go('#guides/oled', true);
   await sleep(300);
@@ -172,7 +229,7 @@ try {
 
   check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) {
-  if (!e.done) { failed++; console.log('FAIL 실행 중 오류: ' + e.message); }
+  if (!e.done) { failed++; console.log('FAIL 실행 중 오류: ' + e.message); if (errors.length) console.log('  브라우저 오류: ' + errors.join(' | ')); }
 } finally {
   try { ws?.close(); } catch {}
   chrome.kill();

@@ -12,12 +12,14 @@
     { id: 'home', name: '작업실', en: 'HOME', desc: '오늘의 퀘스트와 공방 현황' },
     { id: 'quests', name: '퀘스트', en: 'QUESTS', desc: '프로젝트별 제작 단계와 준비물' },
     { id: 'inventory', name: '부품창고', en: 'INVENTORY', desc: '보유 · 배송 대기 · 출력 요청 부품' },
+    { id: 'people', name: '주요 인물', en: 'CHARACTERS', desc: '공방을 돕는 장인과 동료들' },
     { id: 'pinout', name: '배선도', en: 'PINOUT', desc: 'DevKitC V4 핀맵과 모듈 연결' },
     { id: 'guides', name: '수련장', en: 'GUIDES', desc: '개발 환경 준비와 예제 코드' },
     { id: 'roadmap', name: '월드맵', en: 'ROADMAP', desc: '챕터별 진행 지도' },
     { id: 'log', name: '개발일지', en: 'CHANGELOG', desc: '주문 · 수령 · 작업 기록' },
     { id: 'links', name: '자료실', en: 'LINKS', desc: '공식 문서와 라이브러리' }
   ];
+  const menu = id => MENUS.find(m => m.id === id);
 
   /* ---------- 진행도 저장 (이 브라우저의 localStorage) ---------- */
   const STORE = 'esp32toy.progress.v1';
@@ -138,11 +140,12 @@
     <ul class="req">${parts.map(p => `<li><span>${esc(p.name)}</span>${statusBadge(p.status)}</li>`).join('') || '<li>등록된 준비물이 없습니다.</li>'}</ul>
     <a class="more" href="#inventory/q-${q.id}">부품창고에서 보기 →</a>
   </details>
+  ${parts.filter(x => x.status === 'printing' && crafter(x)).map(x => `<p class="fine npc-note">${esc(x.name)}: <a href="#people/${esc(crafter(x).id)}">${esc(crafter(x).name)}</a>께 출력 의뢰 중</p>`).join('')}
   ${q.guide ? `<a class="more block" href="#guides/${q.guide}">관련 수련 보기 →</a>` : ''}
 </article>`;
   }
   function quests(sub) {
-    return pageHead(MENUS[1], '각 단계는 직접 확인한 뒤 체크하세요. 진행도는 이 브라우저에 저장됩니다.') +
+    return pageHead(menu('quests'), '각 단계는 직접 확인한 뒤 체크하세요. 진행도는 이 브라우저에 저장됩니다.') +
       `<section class="grid g3">${T.quests.map(questCard).join('')}</section>`;
   }
 
@@ -153,7 +156,7 @@
     inv.status = T.status[sub] ? sub : '';
     inv.quest = sub && sub.startsWith('q-') && T.quests.some(q => 'q-' + q.id === sub) ? sub.slice(2) : '';
     const statusChips = [['', '전체']].concat(Object.entries(T.status).map(([k, s]) => [k, s.label]));
-    return pageHead(MENUS[2], '보유한 부품, 배송을 기다리는 부품, 3D 출력을 요청한 케이스를 한곳에서 관리합니다.') + `
+    return pageHead(menu('inventory'), '보유한 부품, 배송을 기다리는 부품, 3D 출력을 요청한 케이스를 한곳에서 관리합니다.') + `
 <section class="panel toolbar" aria-label="부품 검색과 분류">
   <input type="search" id="inv-q" placeholder="부품명, 규격, 구매처 검색" aria-label="부품 검색" autocomplete="off">
   <div class="chips" role="group" aria-label="상태">
@@ -186,9 +189,9 @@
     if (!grid) return;
     $('#inv-count').textContent = `${list.length}개 항목 / 전체 ${T.parts.length}개`;
     grid.innerHTML = list.length ? list.map(p => `
-<button type="button" class="slot c-${T.status[p.status].color}" data-item-id="${p.id}" aria-haspopup="dialog">
+<button type="button" class="slot c-${T.status[p.status].color}" data-item-id="${esc(p.id)}" aria-haspopup="dialog">
   <span class="rank c-${T.status[p.status].color}" aria-hidden="true">${T.status[p.status].rank}</span>
-  <canvas class="sprite" data-item="${p.category}" aria-hidden="true"></canvas>
+  <canvas class="sprite" data-item="${esc(p.category)}" aria-hidden="true"></canvas>
   <span class="slot-name">${esc(p.name)}</span>
   <span class="slot-meta">${esc(T.categories[p.category])} · ${esc(T.status[p.status].label)}${p.eta ? ' · ' + esc(p.eta) : ''}</span>
 </button>`).join('') : '<p class="empty panel">조건에 맞는 부품이 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
@@ -209,10 +212,11 @@
     dlg.innerHTML = `
 <div class="dialog-body">
   <div class="item-head">
-    <canvas class="sprite big" data-item="${p.category}" aria-hidden="true"></canvas>
+    <canvas class="sprite big" data-item="${esc(p.category)}" aria-hidden="true"></canvas>
     <div><span class="badge c-${s.color}">RANK ${s.rank} · ${esc(s.label)}</span><h2 id="item-title">${esc(p.name)}</h2></div>
   </div>
   <dl class="specs">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+  ${crafter(p) ? `<p class="eyebrow">제작</p><p><a class="more" href="#people/${esc(crafter(p).id)}">${esc(crafter(p).name)} · ${esc(crafter(p).title)}</a>${p.status === 'printing' ? ' 께 출력 의뢰 중' : ''}</p>` : ''}
   <p class="eyebrow">사용하는 퀘스트</p>
   <p>${qs.length ? qs.map(q => `<a class="more" href="#quests/${q.id}">${esc(q.name)}</a>`).join(' · ') : '아직 배정된 퀘스트가 없습니다.'}</p>
   <div class="actions">
@@ -222,6 +226,62 @@
 </div>`;
     hydrate(dlg);
     dlg.showModal();
+  }
+
+  /* ---------- 주요 인물 ---------- */
+  const JOB = { printing: ['제작 대기', 'violet'], shipping: ['배송 중', 'gold'], owned: ['완성 · 수령', 'mint'] };
+  const job = status => Object.hasOwn(JOB, status) ? JOB[status] : ['상태 확인 필요', 'gold'];
+  const crafter = part => (T.people || []).find(p => p.crafts && p.crafts.category === part.category);
+  const jobsOf = person => T.parts.filter(x => x.category === person.crafts.category);
+  function personCard(p) {
+    const jobs = jobsOf(p), cat = T.categories[p.crafts.category];
+    const count = s => jobs.filter(j => j.status === s).length;
+    return `
+<article class="panel person" id="person-${esc(p.id)}" tabindex="-1">
+  <div class="person-top">
+    <figure class="portrait">
+      <canvas class="sprite" data-portrait="${esc(p.portrait)}" role="img" aria-label="${esc(p.name)}의 상상 초상화"></canvas>
+      <figcaption>상상으로 그린 초상화</figcaption>
+    </figure>
+    <div class="person-info">
+      <p class="eyebrow">NPC · ${esc(p.role)}</p>
+      <h2 class="person-name">${esc(p.name)}</h2>
+      <span class="badge c-violet">${esc(p.title)}</span>
+      <dl class="specs">
+        <dt>직업</dt><dd>${esc(p.title)}</dd>
+        <dt>거처</dt><dd>${esc(p.home)}</dd>
+        <dt>맡은 일</dt><dd>부품창고의 ‘${esc(cat)}’ 출력 의뢰</dd>
+      </dl>
+      <div class="dialog"><canvas class="sprite printer-icon" data-printer aria-hidden="true"></canvas><p><b>${esc(p.name)}</b>“${esc(p.quote)}”</p></div>
+    </div>
+  </div>
+  <div class="split person-body">
+    <section>
+      <h3>소개</h3>
+      ${p.intro.map(t => `<p>${esc(t)}</p>`).join('')}
+      <h3>특기</h3>
+      <ul class="skills">${p.skills.map(([n, d]) => `<li><span class="star" aria-hidden="true">★</span><b>${esc(n)}</b><small>${esc(d)}</small></li>`).join('')}</ul>
+    </section>
+    <section class="jobs">
+      <div class="row"><h3>맡긴 의뢰</h3><span class="fine">제작 대기 ${count('printing')} · 완성 ${count('owned')}</span></div>
+      <ul class="req">${jobs.map(j => `<li><span><canvas class="sprite mini" data-item="${esc(j.category)}" aria-hidden="true"></canvas>${esc(j.name)}</span><span class="badge c-${job(j.status)[1]}">${job(j.status)[0]}</span></li>`).join('') || '<li>아직 맡긴 의뢰가 없습니다.</li>'}</ul>
+      <a class="more" href="#inventory/printing">부품창고에서 출력 요청 보기 →</a>
+    </section>
+  </div>
+  <section class="howto">
+    <h3>의뢰하는 법</h3>
+    <ol class="bullets">
+      <li>출력할 케이스 모델(예: MakerWorld의 BOBO 3.0)을 고릅니다.</li>
+      <li>Notion <b>ESP32 부품창고</b>에 분류 ‘케이스’, 상태 ‘출력 요청’으로 행을 추가하고 링크를 적습니다. 동기화(1시간 간격)가 성공한 뒤 페이지를 새로 열면 이 목록에 나타납니다.</li>
+      <li>${esc(p.name)}께 모델과 필요한 수량을 전달합니다.</li>
+      <li>완성된 케이스를 받으면 상태를 ‘보유’로 바꿔 의뢰를 마무리합니다.</li>
+    </ol>
+  </section>
+</article>`;
+  }
+  function people() {
+    return pageHead(menu('people'), '공방의 모험을 함께하는 인물들입니다. 초상화는 실제 모습이 아니라 상상으로 그린 도트 일러스트예요.') +
+      (T.people || []).map(personCard).join('');
   }
 
   /* ---------- 배선도 ---------- */
@@ -250,7 +310,7 @@
 </li>`;
   }
   function pinout() {
-    return pageHead(MENUS[3], 'ESP32 DevKitC V4 기준. 배선 전에 전원을 분리하고, 모듈에 인쇄된 핀 이름을 다시 확인하세요.') + `
+    return pageHead(menu('pinout'), 'ESP32 DevKitC V4 기준. 배선 전에 전원을 분리하고, 모듈에 인쇄된 핀 이름을 다시 확인하세요.') + `
 <section class="panel pinmap" aria-label="DevKitC V4 핀맵">
   <ul class="pins">${LEFT.map(r => pinItem(r, 'l')).join('')}</ul>
   <div class="board" aria-hidden="true">
@@ -391,7 +451,7 @@ void loop() {
 }` }
   ];
   function guides(sub) {
-    return pageHead(MENUS[4], 'Arduino IDE 기준 예제입니다. 레벨 순서대로 따라 하면 퀘스트에 필요한 기술을 익힐 수 있어요.') + `
+    return pageHead(menu('guides'), 'Arduino IDE 기준 예제입니다. 레벨 순서대로 따라 하면 퀘스트에 필요한 기술을 익힐 수 있어요.') + `
 <nav class="panel toc" aria-label="수련 목록">
   ${LESSONS.map((l, i) => `<a href="#guides/${l.id}"><span class="badge c-${['mint', 'gold', 'violet'][l.lv - 1]}">Lv.${l.lv}</span> ${i + 1}. ${esc(l.title)}</a>`).join('')}
 </nav>
@@ -434,7 +494,7 @@ ${LESSONS.map((l, i) => `
   </div>
 </li>`;
     });
-    return pageHead(MENUS[5], '챕터는 부품 수령과 퀘스트 진행도에 따라 자동으로 열립니다.') + `<ol class="worldmap">${nodes.join('')}</ol>`;
+    return pageHead(menu('roadmap'), '챕터는 부품 수령과 퀘스트 진행도에 따라 자동으로 열립니다.') + `<ol class="worldmap">${nodes.join('')}</ol>`;
   }
 
   /* ---------- 개발일지 · 자료실 ---------- */
@@ -442,11 +502,11 @@ ${LESSONS.map((l, i) => `
     return `<div class="line"><small class="date">${esc(e.date)}</small><b>${esc(e.title)}</b><p>${esc(e.body)}</p></div>`;
   }
   function log() {
-    return pageHead(MENUS[6], '부품 주문, 수령, 제작 기록을 시간 순서로 남깁니다.') +
+    return pageHead(menu('log'), '부품 주문, 수령, 제작 기록을 시간 순서로 남깁니다.') +
       `<ol class="timeline">${T.log.map(e => `<li class="panel">${logRow(e)}</li>`).join('')}</ol>`;
   }
   function links() {
-    return pageHead(MENUS[7], '자주 찾는 문서와 라이브러리를 모았습니다. 모두 새 탭에서 열립니다.') +
+    return pageHead(menu('links'), '자주 찾는 문서와 라이브러리를 모았습니다. 모두 새 탭에서 열립니다.') +
       `<section class="grid g3">${T.links.map(g => `
 <article class="panel"><p class="eyebrow">${esc(g.group)}</p>
   <ul class="linklist">${g.items.map(([t, u]) => `<li>${ext(u, t)}</li>`).join('')}</ul>
@@ -454,7 +514,7 @@ ${LESSONS.map((l, i) => `
   }
 
   /* ---------- 라우터와 그리기 ---------- */
-  const PAGES = { home, quests, inventory, pinout, guides, roadmap, log, links };
+  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links };
   const main = $('#main');
 
   function hydrate(root = document) {
@@ -462,6 +522,8 @@ ${LESSONS.map((l, i) => `
     $$('canvas[data-menu]', root).forEach(c => P.menu(c, c.dataset.menu));
     $$('canvas[data-mascot]', root).forEach(c => P.mascot(c, false));
     $$('canvas[data-scene]', root).forEach(c => P.scene(c, false));
+    $$('canvas[data-portrait]', root).forEach(c => P.portrait(c, c.dataset.portrait, false));
+    $$('canvas[data-printer]', root).forEach(c => P.printer(c));
   }
 
   function render() {
@@ -476,7 +538,8 @@ ${LESSONS.map((l, i) => `
     if (id === 'inventory') drawInventory();
 
     const target = id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))
-      : id === 'guides' && sub ? $('#lesson-' + CSS.escape(sub)) : null;
+      : id === 'guides' && sub ? $('#lesson-' + CSS.escape(sub))
+      : id === 'people' && sub ? $('#person-' + CSS.escape(sub)) : null;
     if (target) {
       target.classList.add('focus-ring');
       target.scrollIntoView({ block: 'start' });
@@ -552,23 +615,22 @@ ${LESSONS.map((l, i) => `
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     setInterval(() => {
       const bots = [$('#brand-bot'), ...$$('canvas[data-mascot]')].filter(Boolean), sc = $('canvas[data-scene]');
-      bots.forEach(c => P.mascot(c, true)); if (sc) P.scene(sc, true);
-      setTimeout(() => { bots.forEach(c => P.mascot(c, false)); if (sc) P.scene(sc, false); }, 160);
+      const faces = $$('canvas[data-portrait]');
+      bots.forEach(c => P.mascot(c, true)); if (sc) P.scene(sc, true); faces.forEach(c => P.portrait(c, c.dataset.portrait, true));
+      setTimeout(() => { bots.forEach(c => P.mascot(c, false)); if (sc) P.scene(sc, false); faces.forEach(c => P.portrait(c, c.dataset.portrait, false)); }, 160);
     }, 3800);
   }
 
   /* ---------- Notion 동기화 데이터 (esp32-toy-sync 가 1시간마다 갱신) ---------- */
+  /* parts.json 검사는 guard.js(window.PartGuard)가 맡는다 */
   async function loadSynced() {
     try {
       const res = await fetch('data/parts.json', { cache: 'no-cache', signal: AbortSignal.timeout(3000) });
       if (!res.ok || res.status === 204) return;
       const d = await res.json();
-      const valid = Array.isArray(d.parts) && d.parts.length > 0 && d.parts.every(p =>
-        p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.spec === 'string' &&
-        T.status[p.status] && T.categories[p.category] && Array.isArray(p.quests));
-      if (!valid) return;
-      const questIds = new Set(T.quests.map(q => q.id));
-      T.parts = d.parts.map(p => ({ ...p, quests: p.quests.filter(q => questIds.has(q)) }));
+      const parts = window.PartGuard.cleanAll(d && d.parts, T);
+      if (!parts) return;
+      T.parts = parts;
       const at = new Date(d.syncedAt);
       T.sync = { at: isNaN(at) ? null : at, count: T.parts.length };
     } catch { /* 파일이 없거나 읽지 못하면 data.js 의 내장 데이터를 쓴다 */ }
