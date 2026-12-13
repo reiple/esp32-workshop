@@ -36,4 +36,30 @@
   }
 
   window.PartGuard = { clean, cleanAll };
+
+  /* 갤러리 목록(media/gallery.json, deploy/gallery.sh 가 씀) 검사.
+     항목마다 따로 검사해 틀린 항목만 버린다. 파일 이름은 media/ 안의 영상·포스터만 가리키게 제한한다. */
+  const GID_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
+  const FILE_RE = ext => new RegExp(`^[a-z0-9][a-z0-9-]{0,80}\\.${ext}$`);
+  const realDate = s => isStr(s) && DATE_RE.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z')) &&
+    new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
+  function cleanShot(g, T) {
+    if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
+    if (!isStr(g.id) || !GID_RE.test(g.id) || !realDate(g.date) || !isStr(g.title) || !g.title.trim() || g.title.length > 80) return null;
+    if (!isStr(g.video) || !FILE_RE('mp4').test(g.video)) return null;
+    const out = { id: g.id, date: g.date, title: g.title, video: g.video, desc: isStr(g.desc) ? g.desc.slice(0, 2000) : '' };
+    if (isStr(g.poster) && FILE_RE('jpg').test(g.poster)) out.poster = g.poster;
+    if (isStr(g.quest) && T.quests.some(q => q.id === g.quest)) out.quest = g.quest;
+    if (Number.isInteger(g.seconds) && g.seconds > 0 && g.seconds < 36000) out.seconds = g.seconds;
+    if (g.orientation === 'portrait' || g.orientation === 'landscape') out.orientation = g.orientation;
+    return out;
+  }
+  /* 날짜 내림차순, 같은 날은 목록 순서. id 가 겹치면 앞의 것만 */
+  function cleanGallery(d, T) {
+    if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return [];
+    const seen = new Set(), out = [];
+    d.items.forEach((g, i) => { const c = cleanShot(g, T); if (c && !seen.has(c.id)) { seen.add(c.id); out.push({ ...c, _i: i }); } });
+    return out.sort((a, b) => b.date.localeCompare(a.date) || a._i - b._i).map(({ _i, ...g }) => g);
+  }
+  window.GalleryGuard = { cleanShot, cleanGallery };
 })();
