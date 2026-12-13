@@ -1,0 +1,14 @@
+# 다른 AI 대화 화면을 저장한 HTML (계정 정보 포함, 계획 내용 없음)
+reference/TASK.md
+
+# 비밀값
+.env
+.env.*
+*.pem
+*.key
+
+# 테스트·도구 부산물
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,4 @@
+# 서버에서 실행되는 셸 스크립트와 설정은 LF 로 고정 (Windows 체크아웃에서도 CRLF 로 바뀌지 않게)
+* text=auto eol=lf
+*.woff2 binary
+*.png binary

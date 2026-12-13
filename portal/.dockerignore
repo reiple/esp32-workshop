@@ -1,0 +1,5 @@
+deploy
+tests
+*.md
+.git
+sync

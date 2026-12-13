@@ -1,0 +1,59 @@
+# personal-server 의 ~/esp32-toy/compose.yml (deploy.sh 가 올린다)
+#
+#   브라우저 ──HTTPS──▶ caddy (live-talk 프로젝트, :443) ──▶ esp32-toy-web:8080 (정적 포털)
+#                                                               └─ /data/parts.json ◀── esp32-toy-sync (1시간마다 Notion)
+#
+# 웹은 호스트 포트를 열지 않는다. live-talk 의 caddy 와 같은 Docker 네트워크(live-talk_default)에
+# esp32-toy-web 이라는 이름으로 붙고, caddy 가 esp32.reiden.net 요청을 이쪽으로 넘긴다.
+# 서비스 이름은 공유 네트워크에서 별칭이 되므로 live-talk 의 web 과 겹치지 않게 고유하게 둔다.
+# 이미지는 로컬 PC 에서 빌드해 docker load 로 올리므로 서버에서는 빌드하지 않는다.
+# 서버 .env: IMAGE_TAG(배포 스크립트가 씀), NOTION_TOKEN(set-notion-token.sh 로 직접 넣음)
+name: esp32-toy
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "2" }
+
+services:
+  esp32-toy-web:
+    <<: *hardening
+    image: esp32-toy-web:${IMAGE_TAG:?IMAGE_TAG 가 필요합니다}
+    networks:
+      edge:
+        aliases: [esp32-toy-web]
+    volumes:
+      - data:/usr/share/nginx/html/data:ro
+    depends_on: [esp32-toy-sync]   # 빈 볼륨을 동기화(uid 1000) 쪽이 먼저 초기화하도록
+    tmpfs:
+      - /tmp:size=8m
+    mem_limit: 32m
+    cpus: 0.25
+
+  esp32-toy-sync:
+    <<: *hardening
+    image: esp32-toy-sync:${IMAGE_TAG:?IMAGE_TAG 가 필요합니다}
+    environment:
+      NOTION_TOKEN: ${NOTION_TOKEN:-}
+      NOTION_DATA_SOURCE_ID: 43504e18-6042-8181-a90f-000b7718f0fb
+      INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-60}
+    volumes:
+      - data:/data
+    tmpfs:
+      - /tmp:size=4m
+    networks: [egress]
+    mem_limit: 64m
+    cpus: 0.25
+
+volumes:
+  data:
+
+networks:
+  edge:
+    external: true
+    name: live-talk_default
+  egress: {}
