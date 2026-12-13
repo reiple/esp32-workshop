@@ -1,0 +1,102 @@
+/* ESP32 Toy 포털 데이터
+ * 부품 기록 원본: Notion "ESP32 표정 로봇 부품 목록" (2026-12-13 확인)
+ * 이 파일만 고치면 모든 화면에 반영된다. 상태 값: owned(보유) / shipping(배송 대기) / printing(출력 요청)
+ */
+window.TOY = {
+  version: '1.1.0',
+  updated: '2026.12.13',
+
+  status: {
+    owned:    { label: '보유',      rank: 'S', color: 'mint' },
+    shipping: { label: '배송 대기', rank: 'A', color: 'gold' },
+    printing: { label: '출력 요청', rank: 'B', color: 'violet' }
+  },
+
+  categories: {
+    board:   '개발보드',
+    display: '디스플레이',
+    sensor:  '센서',
+    optics:  '광학',
+    proto:   '프로토타이핑',
+    case:    '케이스'
+  },
+
+  parts: [
+    { id: 'devkitc', name: 'ESP32 DevKitC V4', spec: 'WROOM-32E · USB-C', status: 'owned', category: 'board',
+      source: '쿠팡', url: 'https://link.coupang.com/a/jq0HvQKSaW', quests: ['cube', 'robot'] },
+    { id: 'oled-i2c', name: 'OLED 0.96인치 4핀', spec: 'LINJIN · SSD1306 · I2C · 128×64', status: 'owned', category: 'display',
+      source: '쿠팡', url: 'https://link.coupang.com/a/jq0GdW8nam', quests: ['cube', 'robot'] },
+    { id: 'oled-btn', name: 'OLED 0.96인치 버튼 모듈', spec: 'I2C · 128×64 · 버튼 4개', note: '칩이 SH1106일 수 있음 · 확인 필요', status: 'owned', category: 'display',
+      source: '쿠팡', url: 'https://link.coupang.com/a/jq0EEWRtbo', quests: [] },
+    { id: 'ttp223', name: 'TTP223 터치 센서', spec: 'H398 · 정전식 1채널', status: 'owned', category: 'sensor',
+      source: '쿠팡', url: 'https://link.coupang.com/a/jq0v87vsyG', quests: ['robot'] },
+    { id: 'breadboard', name: '무납땜 브레드보드 키트', spec: '830홀 · 400홀 · 점퍼선 126개', status: 'owned', category: 'proto',
+      source: '쿠팡', url: 'https://link.coupang.com/a/jq0DfhVRF6', quests: ['cube', 'robot'] },
+    { id: 'beamsplitter', name: '큐브 빔 스플리터', spec: '50:50 · 25.4mm', note: '12/7 주문 · 12/13 수령', price: 14785, status: 'owned', category: 'optics',
+      source: '알리익스프레스', quests: ['cube'] },
+    { id: 'oled-spi', name: 'OLED 0.96인치 7핀', spec: 'SSD1306 · SPI · 128×64', note: '12/7 주문 · 12/9 발송', eta: '12/18', status: 'shipping', category: 'display',
+      source: '알리익스프레스', quests: [] },
+    { id: 'oled-i2c-2', name: 'OLED 0.96인치 4핀 (추가분)', spec: 'SSD1306 · I2C · 128×64', note: '7핀 OLED와 합계 7,993원', eta: '12/18', status: 'shipping', category: 'display',
+      source: '알리익스프레스', quests: [] },
+    { id: 'amoled-s3', name: 'Waveshare ESP32-S3 AMOLED', spec: '1.64인치 AMOLED · 터치', note: '12/6 주문', eta: '12/18', price: 39185, status: 'shipping', category: 'board',
+      source: '알리익스프레스', quests: ['amoled'] },
+    { id: 'bobo-case', name: 'BOBO 3.0 케이스', spec: 'OLED 0.96인치 한 화면 + TTP223용', status: 'printing', category: 'case',
+      source: '3D 프린팅', url: 'https://makerworld.com/en/models/2894614', urlLabel: 'MakerWorld', quests: ['robot'] },
+    { id: 'wroom-case', name: 'WROOM-32 케이스', spec: '개발보드 보호용', status: 'printing', category: 'case',
+      source: '3D 프린팅', quests: [] }
+  ],
+
+  quests: [
+    { id: 'cube', name: '투명 큐브 디스플레이', tag: 'MAIN', summary: 'OLED 화면을 빔 스플리터 큐브에 비춰 공중에 떠 있는 글자를 만든다.',
+      steps: ['OLED에 흰색 테스트 문구 표시', '큐브와 OLED의 위치를 바꿔 가며 반사상 확인', '글자 좌우 방향과 밝기 조정'],
+      guide: 'mirror' },
+    { id: 'robot', name: 'OLED 표정 로봇', tag: 'MAIN', summary: 'OLED에 눈을 그리고, 터치하면 표정이 바뀌는 작은 로봇.',
+      steps: ['I2C 주소 검색 후 눈 모양 출력', 'GPIO4 터치에 표정 변경 연결', '케이스 수령 후 조립'],
+      guide: 'touch' },
+    { id: 'amoled', name: 'AMOLED 대시보드', tag: 'SIDE', summary: 'ESP32-S3 AMOLED 터치 보드로 정보 화면을 만든다.',
+      steps: ['보드 수령 후 모델명 확인', '제조사 화면 예제 실행', '터치로 정보 화면 전환'],
+      guide: null }
+  ],
+
+  /* 월드맵: 각 장(chapter)은 퀘스트 진행도나 부품 상태로 열린다 */
+  roadmap: [
+    { id: 'c1', name: '시작의 마을', desc: '보드와 화면, 센서를 손에 넣고 개발 환경을 준비한다.', unlock: { parts: ['devkitc', 'oled-i2c', 'ttp223', 'breadboard'] } },
+    { id: 'c2', name: '빛의 동굴', desc: '빔 스플리터 큐브로 투명 디스플레이를 완성한다.', unlock: { quest: 'cube' } },
+    { id: 'c3', name: '표정의 숲', desc: '터치에 반응하는 OLED 표정 로봇을 만든다.', unlock: { quest: 'robot' } },
+    { id: 'c4', name: '배송의 항구', desc: '12/18 도착 예정인 SPI OLED와 AMOLED 보드를 받는다.', unlock: { parts: ['oled-spi', 'oled-i2c-2', 'amoled-s3'] } },
+    { id: 'c5', name: '수정 탑', desc: 'AMOLED 터치 대시보드를 완성한다.', unlock: { quest: 'amoled' } }
+  ],
+
+  wiring: [
+    { id: 'i2c', name: 'OLED 4핀 · I2C', color: 'mint', links: [['VCC', '3V3'], ['GND', 'GND'], ['SCL', 'GPIO22'], ['SDA', 'GPIO21']] },
+    { id: 'spi', name: 'OLED 7핀 · SPI', color: 'violet', links: [['D0 (CLK)', 'GPIO18'], ['D1 (MOSI)', 'GPIO23'], ['RES', 'GPIO17'], ['DC', 'GPIO16'], ['CS', 'GPIO5']], note: '전원 핀(VCC/GND) 규격은 수령 후 모듈 인쇄를 확인' },
+    { id: 'touch', name: 'TTP223 · 터치', color: 'gold', links: [['VCC', '3V3'], ['GND', 'GND'], ['I/O', 'GPIO4']] }
+  ],
+
+  log: [
+    { date: '2026.12.13', title: '부품창고 Notion 자동 동기화 (v1.1)', body: 'Notion "ESP32 부품창고" DB를 1시간마다 반영' },
+    { date: '2026.12.13', title: 'ESP32 Toy 포털 v1.0 오픈', body: '8개 메뉴 · 부품창고 · 월드맵 · 수련장' },
+    { date: '2026.12.13', title: '큐브 빔 스플리터 수령', body: '25.4mm · 반사상 테스트 준비' },
+    { date: '2026.12.09', title: 'SPI OLED 발송', body: '12월 18일 도착 예정' },
+    { date: '2026.12.07', title: '광학 부품과 SPI OLED 주문', body: '50:50 큐브 · SSD1306 7핀' },
+    { date: '2026.12.06', title: 'AMOLED 터치 보드 주문', body: 'Waveshare ESP32-S3' }
+  ],
+
+  links: [
+    { group: '공식 문서', items: [
+      ['ESP-IDF 프로그래밍 가이드', 'https://docs.espressif.com/projects/esp-idf/en/stable/esp32/'],
+      ['Arduino ESP32 문서', 'https://docs.espressif.com/projects/arduino-esp32/en/latest/'],
+      ['ESP32 DevKitC V4 사용자 가이드', 'https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html'],
+      ['ESP32 데이터시트', 'https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf']
+    ] },
+    { group: '라이브러리', items: [
+      ['Adafruit SSD1306', 'https://github.com/adafruit/Adafruit_SSD1306'],
+      ['Adafruit SH110X (SH1106)', 'https://github.com/adafruit/Adafruit_SH110X'],
+      ['U8g2 (여러 OLED 칩 지원)', 'https://github.com/olikraus/u8g2']
+    ] },
+    { group: '제작 자료', items: [
+      ['BOBO 3.0 케이스 (MakerWorld)', 'https://makerworld.com/en/models/2894614'],
+      ['Notion 부품 목록 (소유자 전용)', 'https://app.notion.com/p/43504e18604281e781b6ed84ca89def0']
+    ] }
+  ]
+};

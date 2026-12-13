@@ -1,0 +1,589 @@
+/* ESP32 Toy 포털: 해시 라우팅 단일 페이지. 데이터는 data.js, 그림은 pixel.js */
+(function () {
+  'use strict';
+  const T = window.TOY, P = window.Pixel;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const won = n => n.toLocaleString('ko-KR') + '원';
+  const ext = (url, label) => `<a class="ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span></a>`;
+
+  const MENUS = [
+    { id: 'home', name: '작업실', en: 'HOME', desc: '오늘의 퀘스트와 공방 현황' },
+    { id: 'quests', name: '퀘스트', en: 'QUESTS', desc: '프로젝트별 제작 단계와 준비물' },
+    { id: 'inventory', name: '부품창고', en: 'INVENTORY', desc: '보유 · 배송 대기 · 출력 요청 부품' },
+    { id: 'pinout', name: '배선도', en: 'PINOUT', desc: 'DevKitC V4 핀맵과 모듈 연결' },
+    { id: 'guides', name: '수련장', en: 'GUIDES', desc: '개발 환경 준비와 예제 코드' },
+    { id: 'roadmap', name: '월드맵', en: 'ROADMAP', desc: '챕터별 진행 지도' },
+    { id: 'log', name: '개발일지', en: 'CHANGELOG', desc: '주문 · 수령 · 작업 기록' },
+    { id: 'links', name: '자료실', en: 'LINKS', desc: '공식 문서와 라이브러리' }
+  ];
+
+  /* ---------- 진행도 저장 (이 브라우저의 localStorage) ---------- */
+  const STORE = 'esp32toy.progress.v1';
+  let done = {}, canSave = true;
+  try {
+    done = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (!done) {
+      done = {};
+      // 이전 단일 파일 버전(키 toy1, "퀘스트번호-단계") 기록을 옮겨 온다
+      const old = JSON.parse(localStorage.getItem('toy1') || '{}');
+      for (const k in old) {
+        const [qi, si] = k.split('-').map(Number);
+        if (old[k] && T.quests[qi]) done[T.quests[qi].id + '-' + si] = true;
+      }
+    }
+  } catch { done = {}; }
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify(done)); }
+    catch { canSave = false; }
+  }
+
+  const questDone = q => q.steps.filter((_, j) => done[q.id + '-' + j]).length;
+  const totalSteps = T.quests.reduce((n, q) => n + q.steps.length, 0);
+  const doneSteps = () => T.quests.reduce((n, q) => n + questDone(q), 0);
+  const partById = id => T.parts.find(p => p.id === id);
+  const partsOf = q => T.parts.filter(p => p.quests.includes(q.id));
+
+  function nextQuest() {
+    for (const q of T.quests) {
+      const j = q.steps.findIndex((_, i) => !done[q.id + '-' + i]);
+      if (j >= 0) return { q, step: q.steps[j] };
+    }
+    return null;
+  }
+
+  /* ---------- 공통 조각 ---------- */
+  const statusBadge = s => `<span class="badge c-${T.status[s].color}">${esc(T.status[s].label)}</span>`;
+  const bar = (value, max, label) =>
+    `<div class="bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}"><span style="width:${max ? Math.round(value / max * 100) : 0}%"></span></div>`;
+  const pageHead = (m, lead) =>
+    `<header class="page-head"><p class="eyebrow">ESP32 TOY / ${esc(m.en)}</p><h1 tabindex="-1">${esc(m.name)}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</header>`;
+
+  /* ---------- 작업실 (홈) ---------- */
+  function home() {
+    const next = nextQuest(), d = doneSteps(), lv = 1 + Math.floor(d / 3);
+    const shipping = T.parts.filter(p => p.status === 'shipping');
+    const talk = next
+      ? `어서 오세요, 모험가님! 오늘의 퀘스트는 <em>${esc(next.q.name)}</em>. 다음 단계는 “${esc(next.step)}”입니다.`
+      : '모든 퀘스트를 끝냈어요! 새 퀘스트는 data.js에 추가할 수 있어요.';
+    return `
+<section class="hero">
+  <canvas class="scene" data-scene aria-hidden="true"></canvas>
+  <div class="hero-intro">
+    <p class="eyebrow">✦ ESP32 TOY WORKSHOP</p>
+    <h1 tabindex="-1">도트 공방</h1>
+    <div class="dialog"><canvas class="sprite face" data-mascot aria-hidden="true"></canvas><p><b>TOY-BOT</b>${talk}</p></div>
+    <div class="actions">
+      <a class="btn btn-gold" href="#quests${next ? '/' + next.q.id : ''}">▶ 퀘스트 이어하기</a>
+      <a class="btn" href="#inventory">부품창고 열기</a>
+    </div>
+  </div>
+</section>
+
+<section class="player panel" aria-label="진행 상태">
+  <div><p class="eyebrow">PLAYER</p><p class="lv">Lv.${lv} <small>견습 메이커</small></p></div>
+  <div class="exp"><div class="exp-label"><span>EXP</span><span>${d} / ${totalSteps} 단계</span></div>${bar(d, totalSteps, '전체 제작 단계 진행도')}</div>
+  <div><p class="eyebrow">QUEST</p><p class="lv">${T.quests.filter(q => questDone(q) === q.steps.length).length} / ${T.quests.length} <small>완료</small></p></div>
+</section>
+
+<div class="section-head"><h2>부품창고</h2><a class="more" href="#inventory">전체 보기 →</a></div>
+<section class="grid g3">
+  ${Object.entries(T.status).map(([k, s]) => `
+  <a class="stat panel" href="#inventory/${k}">
+    <span class="rank c-${s.color}">${s.rank}</span>
+    <span><small>${esc(s.label)}</small><b>${T.parts.filter(p => p.status === k).length}</b> 항목</span>
+  </a>`).join('')}
+</section>
+
+<div class="section-head"><h2>공방 메뉴</h2></div>
+<section class="grid g4 tiles">
+  ${MENUS.slice(1).map(m => `
+  <a class="tile panel" href="#${m.id}">
+    <canvas class="sprite" data-menu="${m.id}" aria-hidden="true"></canvas>
+    <span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span>
+  </a>`).join('')}
+</section>
+
+<section class="split">
+  <article class="panel">
+    <p class="eyebrow">INCOMING</p><h2>도착 예정</h2>
+    ${shipping.length ? shipping.map(p => `
+    <div class="line row"><span><b>${esc(p.name)}</b><small class="block">${esc(p.spec)}</small></span><span class="badge c-gold">${esc(p.eta || '미정')}</span></div>`).join('') : '<p class="line">배송 대기 중인 부품이 없습니다.</p>'}
+  </article>
+  <article class="panel">
+    <p class="eyebrow">CHANGELOG</p><h2>최근 기록</h2>
+    ${T.log.slice(0, 3).map(logRow).join('')}
+    <a class="more line block" href="#log">개발일지 전체 →</a>
+  </article>
+</section>`;
+  }
+
+  /* ---------- 퀘스트 ---------- */
+  function questCard(q, i) {
+    const n = questDone(q), parts = partsOf(q), missing = parts.filter(p => p.status !== 'owned');
+    return `
+<article class="panel quest${n === q.steps.length ? ' cleared' : ''}" id="quest-${q.id}" data-quest="${q.id}">
+  <div class="row"><p class="eyebrow">QUEST 0${i + 1} · ${esc(q.tag)}</p>${n === q.steps.length ? '<span class="badge c-mint">CLEAR</span>' : ''}</div>
+  <h2>${esc(q.name)}</h2>
+  <p>${esc(q.summary)}</p>
+  <div class="exp-label"><span>진행도</span><span class="q-count">${n} / ${q.steps.length}</span></div>
+  ${bar(n, q.steps.length, q.name + ' 진행도')}
+  <ol class="steps">
+    ${q.steps.map((s, j) => `
+    <li><label class="check"><input type="checkbox" data-step="${q.id}-${j}" ${done[q.id + '-' + j] ? 'checked' : ''}><span>${esc(s)}</span></label></li>`).join('')}
+  </ol>
+  <details>
+    <summary>준비물 ${parts.length}종${missing.length ? ` · <span class="warn-text">미보유 ${missing.length}</span>` : ''}</summary>
+    <ul class="req">${parts.map(p => `<li><span>${esc(p.name)}</span>${statusBadge(p.status)}</li>`).join('') || '<li>등록된 준비물이 없습니다.</li>'}</ul>
+    <a class="more" href="#inventory/q-${q.id}">부품창고에서 보기 →</a>
+  </details>
+  ${q.guide ? `<a class="more block" href="#guides/${q.guide}">관련 수련 보기 →</a>` : ''}
+</article>`;
+  }
+  function quests(sub) {
+    return pageHead(MENUS[1], '각 단계는 직접 확인한 뒤 체크하세요. 진행도는 이 브라우저에 저장됩니다.') +
+      `<section class="grid g3">${T.quests.map(questCard).join('')}</section>`;
+  }
+
+  /* ---------- 부품창고 ---------- */
+  const inv = { q: '', status: '', cat: '', quest: '' };
+  function inventory(sub) {
+    inv.q = ''; inv.cat = '';
+    inv.status = T.status[sub] ? sub : '';
+    inv.quest = sub && sub.startsWith('q-') && T.quests.some(q => 'q-' + q.id === sub) ? sub.slice(2) : '';
+    const statusChips = [['', '전체']].concat(Object.entries(T.status).map(([k, s]) => [k, s.label]));
+    return pageHead(MENUS[2], '보유한 부품, 배송을 기다리는 부품, 3D 출력을 요청한 케이스를 한곳에서 관리합니다.') + `
+<section class="panel toolbar" aria-label="부품 검색과 분류">
+  <input type="search" id="inv-q" placeholder="부품명, 규격, 구매처 검색" aria-label="부품 검색" autocomplete="off">
+  <div class="chips" role="group" aria-label="상태">
+    ${statusChips.map(([k, l]) => `<button type="button" class="chip" data-status="${k}" aria-pressed="${inv.status === k}">${esc(l)} <small>${k ? T.parts.filter(p => p.status === k).length : T.parts.length}</small></button>`).join('')}
+  </div>
+  <select id="inv-cat" aria-label="분류">
+    <option value="">모든 분류</option>
+    ${Object.entries(T.categories).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}
+  </select>
+  <select id="inv-quest" aria-label="퀘스트">
+    <option value="">모든 퀘스트</option>
+    ${T.quests.map(q => `<option value="${q.id}"${inv.quest === q.id ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}
+  </select>
+</section>
+<p class="count" id="inv-count" aria-live="polite"></p>
+<section class="slots" id="inv-grid"></section>
+<p class="fine" id="inv-source">부품 정보: ${esc(sourceLabel())}${T.sync ? ' (1시간마다 갱신)' : ''} · 구매처 링크는 새 탭에서 열립니다.</p>
+<dialog id="item-dialog" aria-labelledby="item-title"></dialog>`;
+  }
+  function filterParts() {
+    const q = inv.q.trim().toLowerCase();
+    return T.parts.filter(p =>
+      (!inv.status || p.status === inv.status) &&
+      (!inv.cat || p.category === inv.cat) &&
+      (!inv.quest || p.quests.includes(inv.quest)) &&
+      (!q || [p.name, p.spec, p.note, p.source, T.categories[p.category]].join(' ').toLowerCase().includes(q)));
+  }
+  function drawInventory() {
+    const list = filterParts(), grid = $('#inv-grid');
+    if (!grid) return;
+    $('#inv-count').textContent = `${list.length}개 항목 / 전체 ${T.parts.length}개`;
+    grid.innerHTML = list.length ? list.map(p => `
+<button type="button" class="slot c-${T.status[p.status].color}" data-item-id="${p.id}" aria-haspopup="dialog">
+  <span class="rank c-${T.status[p.status].color}" aria-hidden="true">${T.status[p.status].rank}</span>
+  <canvas class="sprite" data-item="${p.category}" aria-hidden="true"></canvas>
+  <span class="slot-name">${esc(p.name)}</span>
+  <span class="slot-meta">${esc(T.categories[p.category])} · ${esc(T.status[p.status].label)}${p.eta ? ' · ' + esc(p.eta) : ''}</span>
+</button>`).join('') : '<p class="empty panel">조건에 맞는 부품이 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
+    $$('.chip', document).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.status === inv.status)));
+    hydrate(grid);
+    const hash = '#inventory' + (inv.status ? '/' + inv.status : inv.quest ? '/q-' + inv.quest : '');
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+  }
+  function openItem(id) {
+    const p = partById(id), dlg = $('#item-dialog');
+    if (!p || !dlg) return;
+    const s = T.status[p.status];
+    const rows = [
+      ['분류', T.categories[p.category]], ['규격', p.spec], ['메모', p.note],
+      ['도착 예정', p.eta], ['가격', p.price ? won(p.price) : ''], ['구매처', p.source]
+    ].filter(r => r[1]);
+    const qs = T.quests.filter(q => p.quests.includes(q.id));
+    dlg.innerHTML = `
+<div class="dialog-body">
+  <div class="item-head">
+    <canvas class="sprite big" data-item="${p.category}" aria-hidden="true"></canvas>
+    <div><span class="badge c-${s.color}">RANK ${s.rank} · ${esc(s.label)}</span><h2 id="item-title">${esc(p.name)}</h2></div>
+  </div>
+  <dl class="specs">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+  <p class="eyebrow">사용하는 퀘스트</p>
+  <p>${qs.length ? qs.map(q => `<a class="more" href="#quests/${q.id}">${esc(q.name)}</a>`).join(' · ') : '아직 배정된 퀘스트가 없습니다.'}</p>
+  <div class="actions">
+    ${p.url ? ext(p.url, p.urlLabel || p.source + '에서 보기') : ''}
+    <button type="button" class="btn" data-close>닫기</button>
+  </div>
+</div>`;
+    hydrate(dlg);
+    dlg.showModal();
+  }
+
+  /* ---------- 배선도 ---------- */
+  const LEFT = ['3V3', 'EN', 'GPIO36|VP', 'GPIO39|VN', 'GPIO34', 'GPIO35', 'GPIO32', 'GPIO33', 'GPIO25', 'GPIO26', 'GPIO27', 'GPIO14', 'GPIO12', 'GND', 'GPIO13', 'GPIO9|D2', 'GPIO10|D3', 'GPIO11|CMD', '5V'];
+  const RIGHT = ['GND', 'GPIO23', 'GPIO22', 'GPIO1|TX', 'GPIO3|RX', 'GPIO21', 'GND', 'GPIO19', 'GPIO18', 'GPIO5', 'GPIO17', 'GPIO16', 'GPIO4', 'GPIO0', 'GPIO2', 'GPIO15', 'GPIO8|D1', 'GPIO7|D0', 'GPIO6|CLK'];
+  function pinInfo(raw) {
+    const [name, alias] = raw.split('|'), n = /^GPIO(\d+)$/.test(name) ? +name.slice(4) : -1;
+    const uses = [];
+    for (const w of T.wiring) for (const [mod, esp] of w.links) if (esp === name) uses.push({ w, mod });
+    let flag = '', why = '';
+    if (n >= 6 && n <= 11) { flag = 'danger'; why = '내장 플래시 전용 · 사용 금지'; }
+    else if (n >= 34) { flag = 'info'; why = '입력 전용 · 내부 풀업 없음'; }
+    else if ([0, 2, 5, 12, 15].includes(n)) { flag = 'warn'; why = '부팅 스트래핑 핀'; }
+    else if (n === 1 || n === 3) { flag = 'info'; why = 'USB 시리얼(업로드·모니터)'; }
+    else if (name === '5V') { flag = 'warn'; why = 'USB 5V · 3.3V 모듈에 연결 금지'; }
+    return { name, alias, uses, flag, why };
+  }
+  function pinItem(raw, side) {
+    const p = pinInfo(raw), power = ['3V3', 'GND', '5V'].includes(p.name);
+    const use = p.uses.length ? p.uses.map(u => `${u.mod} · ${u.w.name.split(' · ')[0]}`).join(', ') : '';
+    const color = p.uses.length ? (power ? 'power' : 'c-' + p.uses[0].w.color) : '';
+    const tip = [use, p.why].filter(Boolean).join(' / ');
+    return `<li class="pin ${side} ${color} ${p.flag ? 'f-' + p.flag : ''}"${tip ? ` title="${esc(tip)}"` : ''}>
+  <span class="pin-name">${esc(p.name)}${p.alias ? ` <small>${esc(p.alias)}</small>` : ''}</span>
+  ${p.uses.length && !power ? `<span class="pin-use">${esc(p.uses.map(u => u.mod).join('/'))}</span>` : p.flag && !power ? `<span class="pin-flag" aria-label="${esc(p.why)}">${p.flag === 'danger' ? '✕' : '!'}</span>` : ''}
+</li>`;
+  }
+  function pinout() {
+    return pageHead(MENUS[3], 'ESP32 DevKitC V4 기준. 배선 전에 전원을 분리하고, 모듈에 인쇄된 핀 이름을 다시 확인하세요.') + `
+<section class="panel pinmap" aria-label="DevKitC V4 핀맵">
+  <ul class="pins">${LEFT.map(r => pinItem(r, 'l')).join('')}</ul>
+  <div class="board" aria-hidden="true">
+    <div class="antenna">ANTENNA</div>
+    <div class="module"><b>ESP32</b><small>WROOM-32E</small></div>
+    <div class="btns"><span>EN</span><span>BOOT</span></div>
+    <div class="usb">USB-C</div>
+  </div>
+  <ul class="pins">${RIGHT.map(r => pinItem(r, 'r')).join('')}</ul>
+</section>
+<div class="legend">
+  ${T.wiring.map(w => `<span><i class="sw c-${w.color}"></i>${esc(w.name)}</span>`).join('')}
+  <span><i class="sw power"></i>전원 (3V3 · GND)</span>
+  <span><i class="sw f-danger"></i>사용 금지</span><span><i class="sw f-warn"></i>주의</span>
+</div>
+<section class="grid g3">
+  ${T.wiring.map(w => `
+  <article class="panel wire c-${w.color}" id="wire-${w.id}">
+    <h2>${esc(w.name)}</h2>
+    <table><thead><tr><th>모듈</th><th></th><th>ESP32</th></tr></thead><tbody>
+    ${w.links.map(([a, b]) => `<tr><td>${esc(a)}</td><td aria-hidden="true">→</td><td><b>${esc(b)}</b></td></tr>`).join('')}
+    </tbody></table>
+    ${w.note ? `<p class="fine">${esc(w.note)}</p>` : ''}
+  </article>`).join('')}
+</section>
+<section class="panel">
+  <p class="eyebrow">CAUTION</p><h2>배선 주의 사항</h2>
+  <ul class="bullets">
+    <li>모든 모듈 전원은 <b>3V3</b>에서 받습니다. 3V3와 GND는 브레드보드 전원 레일에서 나눠 쓰세요.</li>
+    <li><b>GPIO6~11</b>은 보드 내장 플래시가 쓰는 핀이라 연결하면 부팅이 멈춥니다.</li>
+    <li><b>GPIO34~39</b>는 입력 전용이고 내부 풀업이 없습니다.</li>
+    <li><b>GPIO0 · 2 · 5 · 12 · 15</b>는 부팅 모드를 정하는 스트래핑 핀입니다. SPI CS로 쓰는 GPIO5는 보통 문제없지만, 부팅이 안 되면 이 핀의 연결부터 빼 보세요.</li>
+    <li>Wi-Fi를 켜면 ADC2 핀(GPIO0 · 2 · 4 · 12~15 · 25~27)의 아날로그 입력을 쓸 수 없습니다. 터치 센서(GPIO4)처럼 디지털 입력으로 쓰는 건 괜찮습니다.</li>
+  </ul>
+</section>`;
+  }
+
+  /* ---------- 수련장 ---------- */
+  const LESSONS = [
+    { id: 'setup', lv: 1, title: '개발 환경 준비', body: `
+<ol class="bullets">
+  <li>Arduino IDE 2를 설치합니다.</li>
+  <li><b>파일 → 기본 설정 → 추가 보드 관리자 URL</b>에 아래 주소를 넣습니다.</li>
+</ol>`, code: 'https://espressif.github.io/arduino-esp32/package_esp32_index.json', after: `
+<ol class="bullets" start="3">
+  <li><b>보드 관리자</b>에서 <code>esp32 by Espressif Systems</code>를 설치합니다.</li>
+  <li><b>도구 → 보드</b>에서 <code>ESP32 Dev Module</code>을 고르고, USB를 연결한 뒤 포트를 선택합니다.</li>
+  <li>포트가 안 보이면 보드의 USB-UART 칩(CP210x 또는 CH34x)에 맞는 드라이버를 설치합니다.</li>
+</ol>` },
+    { id: 'hello', lv: 1, title: '첫 업로드: 시리얼 인사', body: `
+<p>DevKitC V4에는 직접 켤 수 있는 LED가 없어서, 시리얼 모니터(115200 baud)로 동작을 확인합니다. 업로드가 <code>Connecting...</code>에서 멈추면 <b>BOOT</b> 버튼을 누르고 있다가 업로드가 시작되면 놓으세요.</p>`, code:
+`void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  Serial.printf("ESP32 TOY 가동 %lu초\\n", millis() / 1000);
+  delay(1000);
+}` },
+    { id: 'scan', lv: 2, title: 'I2C 주소 검색', body: `
+<p>OLED 4핀 모듈을 <a href="#pinout">배선도</a>대로 연결하고 실행합니다. 보통 <code>0x3C</code>가 나오고, 모듈에 따라 <code>0x3D</code>일 수 있습니다.</p>`, code:
+`#include <Wire.h>
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);  // SDA, SCL
+  delay(500);
+  Serial.println("I2C 스캔 시작");
+  for (uint8_t addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      Serial.printf("발견: 0x%02X\\n", addr);
+    }
+  }
+  Serial.println("완료");
+}
+
+void loop() {}` },
+    { id: 'oled', lv: 2, title: 'OLED 첫 화면', body: `
+<p>라이브러리 관리자에서 <code>Adafruit SSD1306</code>을 설치합니다(필요한 GFX 라이브러리도 함께 설치됩니다). 기본 글꼴은 영문만 표시합니다. 버튼 4개짜리 모듈이 SH1106 칩이면 이 예제 대신 <code>Adafruit SH110X</code> 또는 <code>U8g2</code>를 쓰세요.</p>`, code:
+`#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {  // 스캔 결과가 0x3D면 바꾸기
+    Serial.println("OLED를 찾지 못함");
+    while (true) delay(10);
+  }
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(2);
+  display.setCursor(0, 0);
+  display.println("HELLO");
+  display.println("ESP32 TOY");
+  display.display();
+}
+
+void loop() {}` },
+    { id: 'mirror', lv: 3, title: '큐브용 화면 반전 · 밝기', body: `
+<p>빔 스플리터에 비친 글자는 거울상으로 보일 수 있습니다. 큐브에서 실제로 보이는 방향을 확인한 뒤, <code>display.begin()</code> 다음에 필요한 줄만 넣으세요.</p>`, code:
+`// 좌우 반전 (원래대로: 0xA1)
+display.ssd1306_command(0xA0);
+
+// 상하 반전 (원래대로: 0xC8)
+display.ssd1306_command(0xC0);
+
+// 180도 회전은 그리기 좌표로 처리
+display.setRotation(2);
+
+// 밝기 (0~255)
+display.ssd1306_command(SSD1306_SETCONTRAST);
+display.ssd1306_command(255);` },
+    { id: 'touch', lv: 3, title: '터치로 표정 바꾸기', body: `
+<p>TTP223의 I/O를 GPIO4에 연결합니다. 기본 설정에서는 손을 대면 HIGH가 됩니다. 눌린 순간만 잡아서 표정 번호를 바꿉니다.</p>`, code:
+`const int TOUCH_PIN = 4;
+int face = 0;       // 0 기본, 1 웃음, 2 놀람
+bool last = false;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(TOUCH_PIN, INPUT);
+}
+
+void loop() {
+  bool now = digitalRead(TOUCH_PIN) == HIGH;
+  if (now && !last) {          // 손을 댄 순간
+    face = (face + 1) % 3;
+    Serial.printf("표정 %d\\n", face);
+    // 여기서 OLED에 face 번호에 맞는 눈을 그린다
+  }
+  last = now;
+  delay(20);
+}` }
+  ];
+  function guides(sub) {
+    return pageHead(MENUS[4], 'Arduino IDE 기준 예제입니다. 레벨 순서대로 따라 하면 퀘스트에 필요한 기술을 익힐 수 있어요.') + `
+<nav class="panel toc" aria-label="수련 목록">
+  ${LESSONS.map((l, i) => `<a href="#guides/${l.id}"><span class="badge c-${['mint', 'gold', 'violet'][l.lv - 1]}">Lv.${l.lv}</span> ${i + 1}. ${esc(l.title)}</a>`).join('')}
+</nav>
+${LESSONS.map((l, i) => `
+<article class="panel lesson" id="lesson-${l.id}">
+  <p class="eyebrow">LESSON ${String(i + 1).padStart(2, '0')} · Lv.${l.lv}</p>
+  <h2>${esc(l.title)}</h2>
+  ${l.body}
+  <div class="code"><button type="button" class="copy" data-copy="lesson-${l.id}">복사</button><pre><code>${esc(l.code)}</code></pre></div>
+  ${l.after || ''}
+</article>`).join('')}`;
+  }
+
+  /* ---------- 월드맵 ---------- */
+  function chapterState(c) {
+    if (c.unlock.parts) {
+      const ps = c.unlock.parts.map(partById).filter(Boolean);
+      return { clear: ps.every(p => p.status === 'owned'), progress: [ps.filter(p => p.status === 'owned').length, ps.length], unit: '부품' };
+    }
+    const q = T.quests.find(x => x.id === c.unlock.quest);
+    return { clear: questDone(q) === q.steps.length, progress: [questDone(q), q.steps.length], unit: '단계', quest: q };
+  }
+  function roadmap() {
+    let current = false;
+    const nodes = T.roadmap.map((c, i) => {
+      const st = chapterState(c);
+      let cls = 'locked', label = '잠김';
+      if (st.clear) { cls = 'clear'; label = 'CLEAR'; }
+      else if (!current) { current = true; cls = 'current'; label = '진행 중'; }
+      return `
+<li class="node ${cls} ${i % 2 ? 'r' : 'l'}">
+  <span class="flag" aria-hidden="true">${st.clear ? '★' : i + 1}</span>
+  <div class="panel">
+    <p class="eyebrow">CHAPTER ${i + 1} · ${label}</p>
+    <h2>${esc(c.name)}</h2>
+    <p>${esc(c.desc)}</p>
+    <div class="exp-label"><span>${st.unit}</span><span>${st.progress[0]} / ${st.progress[1]}</span></div>
+    ${bar(st.progress[0], st.progress[1], c.name + ' 진행도')}
+    ${st.quest ? `<a class="more" href="#quests/${st.quest.id}">퀘스트 열기 →</a>` : `<a class="more" href="#inventory">부품창고 →</a>`}
+  </div>
+</li>`;
+    });
+    return pageHead(MENUS[5], '챕터는 부품 수령과 퀘스트 진행도에 따라 자동으로 열립니다.') + `<ol class="worldmap">${nodes.join('')}</ol>`;
+  }
+
+  /* ---------- 개발일지 · 자료실 ---------- */
+  function logRow(e) {
+    return `<div class="line"><small class="date">${esc(e.date)}</small><b>${esc(e.title)}</b><p>${esc(e.body)}</p></div>`;
+  }
+  function log() {
+    return pageHead(MENUS[6], '부품 주문, 수령, 제작 기록을 시간 순서로 남깁니다.') +
+      `<ol class="timeline">${T.log.map(e => `<li class="panel">${logRow(e)}</li>`).join('')}</ol>`;
+  }
+  function links() {
+    return pageHead(MENUS[7], '자주 찾는 문서와 라이브러리를 모았습니다. 모두 새 탭에서 열립니다.') +
+      `<section class="grid g3">${T.links.map(g => `
+<article class="panel"><p class="eyebrow">${esc(g.group)}</p>
+  <ul class="linklist">${g.items.map(([t, u]) => `<li>${ext(u, t)}</li>`).join('')}</ul>
+</article>`).join('')}</section>`;
+  }
+
+  /* ---------- 라우터와 그리기 ---------- */
+  const PAGES = { home, quests, inventory, pinout, guides, roadmap, log, links };
+  const main = $('#main');
+
+  function hydrate(root = document) {
+    $$('canvas[data-item]', root).forEach(c => P.item(c, c.dataset.item));
+    $$('canvas[data-menu]', root).forEach(c => P.menu(c, c.dataset.menu));
+    $$('canvas[data-mascot]', root).forEach(c => P.mascot(c, false));
+    $$('canvas[data-scene]', root).forEach(c => P.scene(c, false));
+  }
+
+  function render() {
+    const [route, sub] = location.hash.replace(/^#\/?/, '').split('/');
+    const id = PAGES[route] ? route : 'home';
+    const m = MENUS.find(x => x.id === id);
+    $$('#nav a').forEach(a => { if (a.dataset.route === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    main.innerHTML = PAGES[id](sub);
+    main.dataset.page = id;
+    hydrate(main);
+    document.title = (id === 'home' ? '' : m.name + ' · ') + 'ESP32 Toy 도트 공방';
+    if (id === 'inventory') drawInventory();
+
+    const target = id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))
+      : id === 'guides' && sub ? $('#lesson-' + CSS.escape(sub)) : null;
+    if (target) {
+      target.classList.add('focus-ring');
+      target.scrollIntoView({ block: 'start' });
+      target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+    } else {
+      window.scrollTo(0, 0);
+      if (render.ready) $('h1', main)?.focus({ preventScroll: true });
+    }
+    render.ready = true;
+  }
+
+  function buildNav() {
+    $('#nav').innerHTML = MENUS.map(m =>
+      `<a href="#${m.id}" data-route="${m.id}"><canvas class="sprite" data-menu="${m.id}" aria-hidden="true"></canvas><span>${esc(m.name)}</span></a>`).join('');
+    hydrate($('#nav'));
+    P.mascot($('#brand-bot'), false);
+  }
+
+  /* ---------- 이벤트 (모두 위임) ---------- */
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.matches('input[data-step]')) {
+      done[t.dataset.step] = t.checked;
+      if (!t.checked) delete done[t.dataset.step];
+      save();
+      const card = t.closest('[data-quest]'), q = T.quests.find(x => x.id === card.dataset.quest), n = questDone(q);
+      $('.q-count', card).textContent = `${n} / ${q.steps.length}`;
+      const b = $('.bar', card);
+      b.setAttribute('aria-valuenow', n);
+      b.firstElementChild.style.width = Math.round(n / q.steps.length * 100) + '%';
+      card.classList.toggle('cleared', n === q.steps.length);
+      if (!canSave) toast('저장할 수 없는 환경입니다. 이 화면에서만 유지돼요.');
+      else if (n === q.steps.length && t.checked) toast(`퀘스트 클리어! ${q.name}`);
+    }
+    if (t.id === 'inv-cat') { inv.cat = t.value; drawInventory(); }
+    if (t.id === 'inv-quest') { inv.quest = t.value; drawInventory(); }
+  });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'inv-q') { inv.q = e.target.value; drawInventory(); }
+  });
+  document.addEventListener('click', e => {
+    const chip = e.target.closest('.chip[data-status]');
+    if (chip) { inv.status = chip.dataset.status; drawInventory(); return; }
+    const slot = e.target.closest('[data-item-id]');
+    if (slot) { openItem(slot.dataset.itemId); return; }
+    if (e.target.closest('[data-close]')) { e.target.closest('dialog').close(); return; }
+    if (e.target.matches('dialog')) { e.target.close(); return; }  // 바깥(배경) 클릭
+    const copy = e.target.closest('[data-copy]');
+    if (copy) {
+      const text = $('#' + copy.dataset.copy + ' pre').textContent;
+      const ok = () => { copy.textContent = '복사됨!'; setTimeout(() => { copy.textContent = '복사'; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok, () => toast('복사하지 못했습니다. 직접 선택해 주세요.'));
+      else toast('이 브라우저에서는 복사 버튼을 쓸 수 없습니다.');
+    }
+  });
+  /* 대화창 안에서 퀘스트 링크를 누르면 창을 닫고 이동 */
+  document.addEventListener('click', e => {
+    const a = e.target.closest('dialog a[href^="#"]');
+    if (a) a.closest('dialog').close();
+  });
+
+  let toastTimer;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  /* 마스코트 깜빡임 (움직임 줄이기 설정이면 끔) */
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setInterval(() => {
+      const bots = [$('#brand-bot'), ...$$('canvas[data-mascot]')].filter(Boolean), sc = $('canvas[data-scene]');
+      bots.forEach(c => P.mascot(c, true)); if (sc) P.scene(sc, true);
+      setTimeout(() => { bots.forEach(c => P.mascot(c, false)); if (sc) P.scene(sc, false); }, 160);
+    }, 3800);
+  }
+
+  /* ---------- Notion 동기화 데이터 (esp32-toy-sync 가 1시간마다 갱신) ---------- */
+  async function loadSynced() {
+    try {
+      const res = await fetch('data/parts.json', { cache: 'no-cache', signal: AbortSignal.timeout(3000) });
+      if (!res.ok || res.status === 204) return;
+      const d = await res.json();
+      const valid = Array.isArray(d.parts) && d.parts.length > 0 && d.parts.every(p =>
+        p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.spec === 'string' &&
+        T.status[p.status] && T.categories[p.category] && Array.isArray(p.quests));
+      if (!valid) return;
+      const questIds = new Set(T.quests.map(q => q.id));
+      T.parts = d.parts.map(p => ({ ...p, quests: p.quests.filter(q => questIds.has(q)) }));
+      const at = new Date(d.syncedAt);
+      T.sync = { at: isNaN(at) ? null : at, count: T.parts.length };
+    } catch { /* 파일이 없거나 읽지 못하면 data.js 의 내장 데이터를 쓴다 */ }
+  }
+  function sourceLabel() {
+    if (!T.sync) return `내장 데이터 · ${T.updated} 기준`;
+    if (!T.sync.at) return 'Notion 동기화';
+    const p = n => String(n).padStart(2, '0'), a = T.sync.at;
+    return `Notion 동기화 · ${a.getFullYear()}.${p(a.getMonth() + 1)}.${p(a.getDate())} ${p(a.getHours())}:${p(a.getMinutes())}`;
+  }
+
+  window.addEventListener('hashchange', render);
+  buildNav();
+  loadSynced().finally(() => {
+    $('#footer-meta').textContent = `v${T.version} · 부품 기록 ${sourceLabel()}`;
+    render();
+  });
+})();

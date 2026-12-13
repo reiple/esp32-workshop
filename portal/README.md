@@ -1,0 +1,141 @@
+# ESP32 Toy 도트 공방 포털
+
+ESP32 Toy 프로젝트의 2D 도트 RPG풍 포털입니다. **https://esp32.reiden.net** (v1.1.0)
+
+| 메뉴 | 내용 |
+|---|---|
+| 작업실 | 오늘의 퀘스트, 레벨·EXP(완료한 제작 단계), 부품 현황, 도착 예정, 최근 기록 |
+| 퀘스트 | 프로젝트별 제작 단계 체크리스트(이 브라우저에 저장), 준비물, 관련 수련 |
+| **부품창고** | 아이템 슬롯 그리드. 검색, 상태(보유·배송 대기·출력 요청)·분류·퀘스트 필터, 상세 창. **Notion에서 1시간마다 동기화** |
+| 배선도 | DevKitC V4 핀맵. 사용 중인 핀, 사용 금지·주의 핀, 모듈별 연결표 |
+| 수련장 | Arduino IDE 설정부터 I2C 스캔, OLED, 큐브용 화면 반전, 터치 입력까지 예제 코드 |
+| 월드맵 | 부품 수령과 퀘스트 진행도로 자동으로 열리는 챕터 지도 |
+| 개발일지 | 주문·수령·작업 기록 |
+| 자료실 | 공식 문서, 라이브러리, 제작 자료 링크 |
+
+정적 HTML·CSS·JS(빌드 도구·외부 라이브러리 없음)와 한글 픽셀 글꼴 Galmuri로 만들었습니다. 모든 그림은 canvas에 코드로 그립니다. CSP가 `script-src 'self'`라서 인라인 스크립트와 인라인 이벤트 핸들러를 쓰지 않습니다.
+
+## 폴더
+
+```
+portal/
+├─ site/                 포털 정적 파일 (index.html, assets/{css,js,fonts}, favicon.svg)
+│  └─ assets/js/         data.js(내장 데이터) · pixel.js(도트 그림) · app.js(라우터·화면)
+├─ nginx/                웹 컨테이너 설정 (보안 헤더, 캐시, /data/ 동기화 결과)
+├─ Dockerfile            웹 이미지: 비루트 nginx(uid 101, :8080)
+├─ sync/                 Notion 동기화 이미지: node:24-alpine(uid 1000), 외부 패키지 없음
+├─ deploy/               서버용 compose · 배포 스크립트 · 토큰 입력 스크립트 · Caddy 블록
+└─ tests/                데이터·동기화 단위 테스트, 컨테이너 스모크, 브라우저 E2E, 가짜 Notion API
+```
+
+## 내용 고치기
+
+### 부품: Notion에서 고치면 1시간 안에 반영
+
+부품창고의 원본은 Notion 데이터베이스 **ESP32 부품창고**("ESP32 표정 로봇 부품 목록" 페이지 안)입니다. 서버의 `esp32-toy-sync` 컨테이너가 1시간마다 읽어 `data/parts.json`을 갱신하고, 포털은 그 파일을 먼저 읽습니다. 화면 아래에 데이터 출처(“Notion 동기화 · 시각” 또는 “내장 데이터”)가 표시됩니다.
+
+| Notion 속성 | 규칙 |
+|---|---|
+| 이름 · 상태 · 분류 | 필수. 상태는 보유 / 배송 대기 / 출력 요청, 분류는 목록 값만 |
+| 코드 | 포털 내부 ID(영문 소문자·숫자·하이픈). 월드맵이 참조하므로 기존 값은 바꾸지 말 것. 새 부품은 비워도 됨 |
+| 규격 · 메모 · 구매처 | 자유 입력 / 자유 입력 / 쿠팡·알리익스프레스·3D 프린팅 |
+| 도착 예정 · 가격 · 링크 | 날짜 / 원 단위 정수 / https 주소(링크 이름을 비우면 구매처 이름으로 표시) |
+| 퀘스트 · 순서 | 사용하는 퀘스트, 부품창고 표시 순서 |
+
+**안전장치:** 다음 경우에는 기존 데이터를 그대로 둡니다.
+- Notion을 읽지 못할 때
+- 건너뛴 행이 2개를 넘고 전체의 25% 이상일 때(속성 이름 변경, 대량 입력 실수)
+- 부품 수가 직전의 절반 미만으로 줄 때
+
+작성 중인 행 한두 개(상태가 비어 있음)는 그 행만 빠집니다. 동기화 결과가 없으면 `site/assets/js/data.js`의 내장 데이터를 씁니다.
+
+### 처음 한 번: Notion 통합 연결
+
+1. https://www.notion.so/profile/integrations 에서 **내부(Internal) 통합**을 만듭니다(예: `ESP32 Toy Sync`). 기능은 **콘텐츠 읽기만** 켜고, Internal Integration Secret(`ntn_…`)을 복사합니다.
+2. Notion에서 "ESP32 표정 로봇 부품 목록" 페이지의 `•••` → **연결** → 만든 통합을 추가합니다.
+3. 내 터미널(PowerShell 등)에서 다음을 실행하고 토큰을 붙여넣습니다. 입력은 화면에 보이지 않고, 서버 `~/esp32-toy/.env`(권한 600)에만 저장됩니다.
+   ```
+   ssh -t personal-server "bash ~/esp32-toy/set-notion-token.sh"
+   ```
+
+### 운영 명령
+
+| 할 일 | 명령 |
+|---|---|
+| 로그 보기 | `ssh personal-server "cd ~/esp32-toy && docker compose logs --tail 20 esp32-toy-sync"` |
+| 바로 다시 동기화 | `ssh personal-server "cd ~/esp32-toy && docker compose restart esp32-toy-sync"` |
+| 주기 바꾸기 | 서버 `~/esp32-toy/.env`에 `SYNC_INTERVAL_MINUTES=30`을 추가하고 `docker compose up -d` |
+| 토큰 바꾸기 | 위 3번 명령을 다시 실행 |
+
+### 그 밖의 내용
+
+퀘스트·배선·개발일지·링크와 내장 부품 데이터는 `site/assets/js/data.js`에 있고, 수련장 레슨은 `site/assets/js/app.js`의 `LESSONS`에 있습니다. 이것들은 고친 뒤 재배포해야 반영됩니다.
+
+> `tests/data.test.mjs`는 **내장** 부품 수량(보유 6 · 배송 대기 3 · 출력 요청 2)을 검사합니다. data.js의 부품을 바꾸면 그 기대값도 함께 바꾸세요. Notion 쪽 변경에는 영향이 없습니다.
+
+## 테스트
+
+```bash
+# 1) 데이터 무결성 + Notion 동기화(가짜 Notion API로 페이지 나눔·429 재시도·실패 시 유지·급감 방지)
+node --test tests/
+
+# 2) 이미지 빌드 후 컨테이너 검사
+docker build -t esp32-toy-web:dev . && docker build -t esp32-toy-sync:dev sync
+bash tests/smoke.sh esp32-toy-web:dev                             # HTTP·보안 헤더·캐시·비루트
+bash tests/sync-smoke.sh esp32-toy-web:dev esp32-toy-sync:dev     # 가짜 Notion → sync → 볼륨 → web → 브라우저
+
+# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·모바일 8개 화면 + 상호작용)
+docker run -d --rm --name esp32-dev -p 127.0.0.1:18081:8080 esp32-toy-web:dev
+node tests/e2e.mjs http://127.0.0.1:18081
+node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 72개 통과)
+```
+
+`deploy/deploy.sh`가 위 검사를 모두 자동으로 돌립니다.
+
+## 배포
+
+```bash
+bash deploy/deploy.sh
+```
+
+1. 데이터 검사
+2. `linux/amd64` 웹·동기화 이미지 빌드
+3. 스모크·동기화·브라우저 테스트
+4. `docker save | ssh docker load`
+5. 서버 `~/esp32-toy`에서 `docker compose up`
+6. 공개 주소의 `/version.txt`가 새 태그인지 확인
+
+컨테이너를 올리지 못하거나 6번 확인에 실패하면, 직전 태그와 직전 compose(`compose.yml.prev`)로 자동 롤백합니다. 서버 `.env`에서는 `IMAGE_TAG`만 바꾸므로 `NOTION_TOKEN`은 유지됩니다. 서버에는 현재·직전 이미지만 남깁니다.
+
+### 서버 구성 (personal-server, DigitalOcean 1 vCPU / 1 GB)
+
+```
+브라우저 ──HTTPS──▶ live-talk-caddy-1 (:80/:443, Let's Encrypt)
+                       ├─ live.reiden.net  ──▶ web:80              (live-talk)
+                       └─ esp32.reiden.net ──▶ esp32-toy-web:8080   (이 포털, ~/esp32-toy)
+                                                  └─ /data/parts.json ◀── esp32-toy-sync ◀── Notion API (1시간)
+```
+
+- **웹 컨테이너:** 호스트 포트를 열지 않고 `live-talk_default` 네트워크에 `esp32-toy-web` 별칭으로 붙습니다.
+- **동기화 컨테이너:** 자체 네트워크(인터넷 연결용)만 씁니다.
+- **실행 제약:** 두 컨테이너 모두 비루트, 읽기 전용 파일시스템, `cap_drop: ALL`, `no-new-privileges`로 실행됩니다. 메모리 한도는 웹 32MB, 동기화 64MB입니다(실사용 약 5MB / 34MB).
+- **서비스 이름:** compose 서비스 이름은 **`web`이 아닌 고유한 이름**이어야 합니다. 서비스 이름이 공유 네트워크의 별칭이 되어 live-talk의 `web`과 겹치기 때문입니다.
+- **동기화 헬스체크:** 3시간 넘게 성공하지 못할 때만 비정상으로 봅니다. Notion이 잠깐 장애여도 배포는 롤백되지 않습니다.
+- **Caddy 블록:** 원본은 `deploy/Caddyfile.snippet`이고, live-talk 저장소의 `deploy/Caddyfile`에도 같은 내용이 있어야 합니다(reiple/live-talk PR #18).
+- **SSH 접속 제한:** 서버 ufw가 짧은 시간의 연속 SSH 접속을 제한해서, 배포 스크립트는 접속을 3번으로 줄였습니다.
+- **Windows에서 SSH:** ssh-agent에 키가 올라가 있는 `C:/Windows/System32/OpenSSH/ssh.exe`를 씁니다. Git Bash의 ssh는 암호 걸린 키를 쓰지 못합니다.
+
+### caddy 설정을 바꿀 때 주의
+
+live-talk 배포는 Caddyfile을 새 파일(새 inode)로 교체하지만, caddy 컨테이너는 재생성되지 않습니다. 그래서 실행 중인 caddy는 예전 파일을 계속 봅니다. 컨테이너를 재시작하면 새 파일을 읽는다는 것은 실험으로 확인했습니다. 서버에서 설정을 바꾼 뒤에는 현재 파일을 컨테이너에 넣고, 끊김 없이 reload하세요.
+
+```bash
+cd ~/live-talk
+docker compose exec -T caddy sh -c 'cat > /tmp/Caddyfile.current' < Caddyfile
+docker compose exec -T caddy caddy validate --config /tmp/Caddyfile.current --adapter caddyfile </dev/null
+docker compose exec -T caddy caddy reload   --config /tmp/Caddyfile.current --adapter caddyfile </dev/null
+```
+
+## 라이선스 메모
+
+픽셀 글꼴 [Galmuri](https://github.com/quiple/galmuri)(v2.40.3)는 SIL Open Font License 1.1을 따릅니다(`site/assets/fonts/OFL.txt`). 배경 장면과 로봇 마스코트는 `reference/ESP32-Toy.html`의 도트 그림을 옮긴 것입니다.

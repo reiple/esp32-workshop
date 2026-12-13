@@ -1,0 +1,120 @@
+// Notion 동기화 테스트: node --test tests/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+import { transform, toPart, syncOnce, config, suspicious, STATUS, CATEGORY, QUEST } from '../sync/notion-sync.mjs';
+import { startMock, buildPages, TOKEN, DATA_SOURCE_ID } from './fixtures/mock-notion.mjs';
+
+const ctx = { window: {} };
+vm.runInNewContext(readFileSync(new URL('../site/assets/js/data.js', import.meta.url), 'utf8'), ctx);
+const T = ctx.window.TOY;
+
+test('동기화의 한글 값 매핑이 포털 data.js 와 일치한다', () => {
+  for (const [label, key] of Object.entries(STATUS)) assert.equal(T.status[key]?.label, label);
+  for (const [label, key] of Object.entries(CATEGORY)) assert.equal(T.categories[key], label);
+  for (const [label, key] of Object.entries(QUEST)) assert.equal(T.quests.find(q => q.id === key)?.name, label);
+  assert.equal(Object.keys(STATUS).length, Object.keys(T.status).length);
+  assert.equal(Object.keys(CATEGORY).length, Object.keys(T.categories).length);
+});
+
+test('Notion 행을 포털 부품으로 바꾼다 (날짜·가격·퀘스트·링크)', () => {
+  const { parts, warnings, skipped } = transform(buildPages());
+  assert.equal(parts.length, 12);
+  assert.equal(skipped, 1, '상태 없는 행은 건너뜀');
+  assert.ok(warnings.some(w => w.includes('상태 없는 행')));
+  assert.ok(!parts.some(p => p.name === '보관된 부품'), '보관된 행은 무시');
+  const amoled = parts.find(p => p.id === 'amoled-s3');
+  assert.deepEqual({ eta: amoled.eta, etaDate: amoled.etaDate, price: amoled.price, quests: amoled.quests, status: amoled.status },
+    { eta: '12/18', etaDate: '2026-12-18', price: 39185, quests: ['amoled'], status: 'shipping' });
+  const bobo = parts.find(p => p.id === 'bobo-case');
+  assert.equal(bobo.urlLabel, 'MakerWorld');
+  assert.equal(parts.find(p => p.id === 'oled-spi').status, 'owned');
+  assert.deepEqual(parts.map(p => p.id).slice(0, 3), ['devkitc', 'oled-i2c', 'oled-btn'], '순서 속성대로 정렬');
+});
+
+test('잘못된 값은 경고와 함께 안전하게 처리한다', () => {
+  const base = buildPages()[0];
+  const clone = patch => { const p = structuredClone(base); patch(p.properties); return p; };
+  const r1 = toPart(clone(P => { P['링크'].url = 'javascript:alert(1)'; P['가격'].number = -5; P['코드'].rich_text[0].plain_text = 'Bad Code!'; P['퀘스트'].multi_select.push({ name: '없는 퀘스트' }); }));
+  assert.equal(r1.part.url, undefined, 'https 가 아닌 링크는 버림');
+  assert.equal(r1.part.price, undefined);
+  assert.match(r1.part.id, /^n-[0-9a-f]{10}$/, '형식이 틀린 코드는 페이지 ID 로 대체');
+  assert.equal(r1.warnings.length, 4);
+  assert.ok(toPart(clone(P => { P['분류'].select = { name: '모르는 분류' }; })).error);
+  assert.ok(toPart(clone(P => { P['이름'].title = []; })).error);
+  const dup = transform([base, structuredClone(base)]);
+  assert.deepEqual(dup.parts.map(p => p.id), ['devkitc', 'devkitc-2'], '중복 코드는 뒤에 번호');
+});
+
+async function withMock(mode, fn) {
+  const mock = await startMock({ mode, pageSize: 5 });
+  const dir = mkdtempSync(join(tmpdir(), 'esp32toy-sync-'));
+  const cfg = config({ NOTION_TOKEN: TOKEN, NOTION_DATA_SOURCE_ID: DATA_SOURCE_ID, NOTION_API_BASE: `http://127.0.0.1:${mock.port}`, OUT_DIR: dir, BACKOFF_MS: '10' });
+  try { await fn({ cfg, dir, calls: mock.calls, file: join(dir, 'parts.json') }); }
+  finally { mock.server.close(); rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('가짜 Notion API 로 전체 동기화: 페이지 나눔, 헤더, 원자적 쓰기', () => withMock('ok', async ({ cfg, calls, file }) => {
+  const r = await syncOnce(cfg);
+  assert.equal(r.count, 12);
+  assert.equal(calls.length, 3, '14행 / 페이지당 5개 → 3번 요청');
+  assert.ok(calls.every(c => c.auth === `Bearer ${TOKEN}` && c.version === '2025-09-03'));
+  assert.equal(JSON.parse(calls[1].body).start_cursor, '5');
+  const out = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(out.source, 'notion');
+  assert.equal(out.parts.length, 12);
+  assert.ok(!existsSync(file + '.tmp'), '임시 파일이 남지 않음');
+}));
+
+test('429 를 받으면 기다렸다가 다시 시도한다', () => withMock('429-once', async ({ cfg, calls }) => {
+  const r = await syncOnce(cfg);
+  assert.equal(r.count, 12);
+  assert.equal(calls.length, 4);
+}));
+
+for (const [mode, why] of [['401', '토큰 오류'], ['empty', '빈 데이터베이스'], ['invalid-only', '쓸 수 있는 행이 0개']]) {
+  test(`${why}면 실패하고 기존 parts.json 을 그대로 둔다`, () => withMock(mode, async ({ cfg, file }) => {
+    writeFileSync(file, '{"previous":true}');
+    await assert.rejects(syncOnce(cfg));
+    assert.equal(readFileSync(file, 'utf8'), '{"previous":true}');
+  }));
+}
+
+test('비정상 결과 판단: 0개, 대량 건너뜀, 급감은 덮어쓰지 않는다', () => {
+  const parts = n => Array.from({ length: n }, (_, i) => ({ id: 'p' + i }));
+  assert.equal(suspicious({ parts: parts(11), skipped: 0 }, 11), null);
+  assert.equal(suspicious({ parts: parts(11), skipped: 1 }, 11), null, '작성 중인 행 1개는 괜찮음');
+  assert.equal(suspicious({ parts: parts(9), skipped: 2 }, 11), null);
+  assert.match(suspicious({ parts: parts(0), skipped: 5 }, 11), /0개/);
+  assert.match(suspicious({ parts: parts(6), skipped: 5 }, 11), /너무 많음/);
+  assert.match(suspicious({ parts: parts(4), skipped: 0 }, 11), /급감/);
+  assert.equal(suspicious({ parts: parts(2), skipped: 0 }, 0), null, '처음 동기화는 수량 비교 안 함');
+});
+
+test('급감하면 기존 parts.json 을 유지한다 (가짜 Notion)', () => withMock('ok', async ({ cfg, file }) => {
+  writeFileSync(file, JSON.stringify({ parts: Array.from({ length: 30 }, (_, i) => ({ id: 'x' + i })) }));
+  await assert.rejects(syncOnce(cfg), /급감/);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).parts.length, 30);
+}));
+
+test('헬스체크: 잠깐 실패는 정상, 3시간 넘게 실패해야 비정상', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'esp32toy-health-'));
+  const f = join(dir, 'state.json');
+  const ago = h => new Date(Date.now() - h * 3600000).toISOString();
+  const health = s => {
+    writeFileSync(f, JSON.stringify(s));
+    try { execFileSync(process.execPath, [new URL('../sync/health.mjs', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1')], { env: { ...process.env, STATE_FILE: f }, stdio: 'ignore' }); return 'healthy'; }
+    catch { return 'unhealthy'; }
+  };
+  try {
+    assert.equal(health({ tokenMissing: true }), 'healthy');
+    assert.equal(health({ startedAt: ago(0.1), lastAttempt: ago(0), lastError: 'Notion API 503' }), 'healthy');
+    assert.equal(health({ startedAt: ago(5), lastAttempt: ago(0), lastSuccess: ago(1), lastError: 'x' }), 'healthy');
+    assert.equal(health({ startedAt: ago(5), lastAttempt: ago(0), lastSuccess: ago(4), lastError: 'x' }), 'unhealthy');
+    assert.equal(health({ startedAt: ago(4), lastAttempt: ago(0), lastError: 'unauthorized' }), 'unhealthy');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
