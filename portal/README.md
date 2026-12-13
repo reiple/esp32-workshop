@@ -88,9 +88,14 @@ bash deploy/gallery.sh remove 2026-12-12-1
   - 로컬 Docker의 ffmpeg 이미지(`esp32-toy-ffmpeg`, 처음 한 번 자동 생성)로 영상을 웹용 MP4로 바꿉니다. H.264와 AAC를 쓰고, 긴 변은 최대 1280px, 30fps이며 faststart로 만듭니다.
   - **촬영 위치(GPS) 같은 메타데이터를 지우고**, 포스터 이미지를 만듭니다.
   - 파일 이름에 내용 해시를 붙여 서버로 올립니다(SSH 2번).
-  - 목록에서 빠진 파일은 서버에서 지웁니다.
   - 공개 주소에서 목록과 영상을 받아지는지 확인합니다.
-- **목록 파일:** 목록은 서버 `media/gallery.json`입니다. 포털과 같은 검사기(`site/assets/js/guard.js`의 `GalleryGuard`)로 검사합니다. 날짜가 없는 값, `media/` 밖을 가리키는 파일, 겹치는 id는 쓰지 않습니다.
+- **안전장치:**
+  - **목록 읽기:** 서버 목록을 읽지 못하거나(SSH 실패), 목록이 손상됐거나(빈 파일, 깨진 JSON, 틀린 항목, 겹치는 id) 하면 아무것도 바꾸지 않고 멈춥니다.
+  - **잠금:** 서버에서 `flock`으로 잠급니다(프로세스가 끝나면 자동으로 풀림). 읽은 뒤 다른 작업이 목록을 바꿨으면(해시 불일치) 반영하지 않습니다.
+  - **반영 순서:** 새 파일, 목록 원자 교체, 삭제 순서로 반영합니다. 목록을 바꾸기 전에 실패하면 쓰이지 않는 새 파일만 남습니다.
+  - **지우는 범위:** 이번 작업으로 목록에서 빠진 영상과 포스터만 지웁니다. 이 도구가 관리하지 않는 파일은 건드리지 않습니다.
+  - **반영 뒤 확인 실패:** 공개 주소 확인이 실패해도 서버 목록은 이미 바뀐 상태입니다. 메시지에 그렇게 표시되니 `list`로 확인하세요.
+- **목록 파일:** 목록은 서버 `media/gallery.json`입니다. nginx는 `media/` 바로 아래의 정해진 이름 형식인 `.mp4`와 `.jpg`만 내보냅니다. 하위 폴더, 숨김 파일, 심볼릭 링크는 내보내지 않습니다. 포털과 같은 검사기(`site/assets/js/guard.js`의 `GalleryGuard`)로 검사합니다. 날짜가 없는 값, `media/` 밖을 가리키는 파일, 겹치는 id는 쓰지 않습니다.
 - **로컬에서 시험:** `GALLERY_DIR=<폴더>`를 주면 서버 대신 로컬 폴더에 씁니다. 그 폴더를 컨테이너의 `/usr/share/nginx/html/media`에 붙여 확인합니다.
 
 ### 그 밖의 내용
@@ -113,7 +118,7 @@ bash tests/sync-smoke.sh esp32-toy-web:dev esp32-toy-sync:dev     # 가짜 Notio
 # 3) 브라우저 E2E (Chrome/Edge, 데스크톱·모바일 10개 화면 + 상호작용)
 docker run -d --rm --name esp32-dev -p 127.0.0.1:18081:8080 esp32-toy-web:dev
 node tests/e2e.mjs http://127.0.0.1:18081
-node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 109개 통과)
+node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 112개 통과)
 ```
 
 `deploy/deploy.sh`가 위 검사를 모두 자동으로 돌립니다.

@@ -34,9 +34,15 @@ elif [ -e "$f" ]; then echo BAD; else echo MISSING; fi'
 # 새 파일은 이름에 내용 해시가 있어 기존 파일을 덮지 않는다. 목록 교체 전에 실패하면 쓰이지 않는 새 파일만 남는다.
 APPLY_SCRIPT='set -euo pipefail
 cd "$1"; want=$2
-find . -maxdepth 1 -name .lock -type d -mmin +10 -exec rmdir {} + 2>/dev/null || true   # 비정상 종료로 남은 잠금
-for i in $(seq 1 30); do mkdir .lock 2>/dev/null && break; [ "$i" = 30 ] && { echo "다른 작업이 진행 중입니다(.lock)"; exit 3; }; sleep 1; done
-t=$(mktemp -d .in.XXXXXX); trap '"'"'rm -rf "$t"; rmdir .lock'"'"' EXIT
+# 잠금: flock 이 있으면(서버) 프로세스가 끝나면 저절로 풀리는 파일 잠금, 없으면(로컬 시험) mkdir 잠금.
+# 시간만 보고 남의 잠금을 지우지 않는다. mkdir 잠금이 남아 있으면 .lock 폴더를 직접 지운다.
+if command -v flock >/dev/null; then
+  exec 9>.gallery.lock; flock -w 30 9 || { echo "다른 작업이 진행 중입니다(.gallery.lock)"; exit 3; }; unlock=:
+else
+  for i in $(seq 1 30); do mkdir .lock 2>/dev/null && break; [ "$i" = 30 ] && { echo "다른 작업이 진행 중입니다(.lock, 남은 잠금이면 직접 지우세요)"; exit 3; }; sleep 1; done
+  unlock="rmdir .lock"
+fi
+t=$(mktemp -d .in.XXXXXX); trap '"'"'rm -rf "$t"; $unlock'"'"' EXIT
 tar xf - -C "$t"
 now=none; [ -f gallery.json ] && now=$(sha256sum < gallery.json | cut -c1-64)
 [ "$now" = "$want" ] || { echo "목록을 읽은 뒤 서버 목록이 바뀌었습니다. 다시 실행하세요"; exit 4; }
@@ -128,8 +134,10 @@ case "$cmd" in
       -vf "scale='if(gte(iw,ih),min(1280,iw),-2)':'if(gte(iw,ih),-2,min(1280,ih))',fps=30" \
       -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -profile:v high -c:a aac -b:a 96k -ac 2 \
       -movflags +faststart /out/video.mp4
-    ff ffmpeg -hide_banner -loglevel error -y -ss 1 -i /out/video.mp4 -frames:v 1 -q:v 4 /out/poster.jpg \
-      || ff ffmpeg -hide_banner -loglevel error -y -i /out/video.mp4 -frames:v 1 -q:v 4 /out/poster.jpg
+    # 포스터: 1초 지점, 영상이 그보다 짧으면(파일이 안 생김) 첫 프레임
+    ff ffmpeg -hide_banner -loglevel error -y -ss 1 -i /out/video.mp4 -frames:v 1 -q:v 4 /out/poster.jpg || true
+    [ -s "$WORK/conv/poster.jpg" ] || ff ffmpeg -hide_banner -loglevel error -y -i /out/video.mp4 -frames:v 1 -q:v 4 /out/poster.jpg
+    [ -s "$WORK/conv/poster.jpg" ] || die "포스터를 만들지 못했습니다"
     read -r W H SECS <<<"$(ff ffprobe -v error -select_streams v:0 -show_entries stream=width,height:format=duration -of default=nw=1:nk=1 /out/video.mp4 | tr '\n' ' ')"
     [[ ${W:-} =~ ^[0-9]+$ && ${H:-} =~ ^[0-9]+$ && ${SECS:-} =~ ^[0-9.]+$ ]] || die "변환한 영상 정보를 읽지 못했습니다 ($W $H $SECS)"
     HASH=$(sha256sum "$WORK/conv/video.mp4" | cut -c1-8)
