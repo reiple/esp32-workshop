@@ -1,12 +1,13 @@
 # ESP32 Toy 도트 공방 포털
 
-ESP32 Toy 프로젝트의 2D 도트 RPG풍 포털입니다. **https://esp32.reiden.net** (v1.1.0)
+ESP32 Toy 프로젝트의 2D 도트 RPG풍 포털입니다. **https://esp32.reiden.net** (v1.2.0)
 
 | 메뉴 | 내용 |
 |---|---|
 | 작업실 | 오늘의 퀘스트, 레벨·EXP(완료한 제작 단계), 부품 현황, 도착 예정, 최근 기록 |
 | 퀘스트 | 프로젝트별 제작 단계 체크리스트(이 브라우저에 저장), 준비물, 관련 수련 |
 | **부품창고** | 아이템 슬롯 그리드. 검색, 상태(보유·배송 대기·출력 요청)·분류·퀘스트 필터, 상세 창. **Notion에서 1시간마다 동기화** |
+| 주요 인물 | 공방을 돕는 인물 소개. 3D 프린팅 장인 **Zoltas님**(케이스 출력 담당)의 상상 초상화, 소개, 특기, 맡긴 의뢰 목록(부품창고의 케이스 자동 연결) |
 | 배선도 | DevKitC V4 핀맵. 사용 중인 핀, 사용 금지·주의 핀, 모듈별 연결표 |
 | 수련장 | Arduino IDE 설정부터 I2C 스캔, OLED, 큐브용 화면 반전, 터치 입력까지 예제 코드 |
 | 월드맵 | 부품 수령과 퀘스트 진행도로 자동으로 열리는 챕터 지도 |
@@ -69,7 +70,7 @@ portal/
 
 ### 그 밖의 내용
 
-퀘스트·배선·개발일지·링크와 내장 부품 데이터는 `site/assets/js/data.js`에 있고, 수련장 레슨은 `site/assets/js/app.js`의 `LESSONS`에 있습니다. 이것들은 고친 뒤 재배포해야 반영됩니다.
+퀘스트·배선·개발일지·링크와 내장 부품 데이터는 `site/assets/js/data.js`에 있고, 수련장 레슨은 `site/assets/js/app.js`의 `LESSONS`에 있습니다. 주요 인물은 `data.js`의 `people`에 있고, `crafts.category`로 지정한 분류의 부품이 그 인물의 의뢰 목록과 부품 상세 창에 연결됩니다. 초상화(48×48 도트)는 `pixel.js`의 `PORTRAITS`에 그립니다. 이것들은 고친 뒤 재배포해야 반영됩니다.
 
 > `tests/data.test.mjs`는 **내장** 부품 수량(보유 6 · 배송 대기 3 · 출력 요청 2)을 검사합니다. data.js의 부품을 바꾸면 그 기대값도 함께 바꾸세요. Notion 쪽 변경에는 영향이 없습니다.
 
@@ -84,10 +85,10 @@ docker build -t esp32-toy-web:dev . && docker build -t esp32-toy-sync:dev sync
 bash tests/smoke.sh esp32-toy-web:dev                             # HTTP·보안 헤더·캐시·비루트
 bash tests/sync-smoke.sh esp32-toy-web:dev esp32-toy-sync:dev     # 가짜 Notion → sync → 볼륨 → web → 브라우저
 
-# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·모바일 8개 화면 + 상호작용)
+# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·모바일 9개 화면 + 상호작용)
 docker run -d --rm --name esp32-dev -p 127.0.0.1:18081:8080 esp32-toy-web:dev
 node tests/e2e.mjs http://127.0.0.1:18081
-node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 72개 통과)
+node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 82개 통과)
 ```
 
 `deploy/deploy.sh`가 위 검사를 모두 자동으로 돌립니다.

@@ -276,7 +276,7 @@ td { padding: 7px 0; border-top: 2px dashed var(--line); }
 }
 @media (max-width: 640px) {
   html { scroll-padding-top: 150px; }
-  #nav { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; gap: 2px; }
+  #nav { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; gap: 2px; }
   #nav a { flex-direction: column; gap: 2px; padding: 6px 2px; font-size: 12px; text-align: center; }
   main { padding-top: 20px; }
   .g3, .g4, .toc { grid-template-columns: 1fr; }
@@ -296,4 +296,35 @@ td { padding: 7px 0; border-top: 2px dashed var(--line); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- 주요 인물 ---------- */
+.person { margin-top: 22px; padding: 24px; scroll-margin-top: 90px; }
+.person-top { display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: start; }
+.portrait { margin: 0; text-align: center; }
+.portrait canvas { display: block; width: 192px; height: 192px; image-rendering: pixelated; background: radial-gradient(circle at 50% 38%, #3a2f6e, #151632 72%); box-shadow: var(--px-border); }
+.portrait figcaption { margin-top: 10px; font-size: 12px; color: var(--dim); }
+.person-name { margin: 4px 0 8px; font-size: 30px; }
+.person-info .specs { margin-top: 14px; }
+.printer-icon { width: 48px; height: 48px; flex: none; image-rendering: pixelated; }
+.person-body { margin-top: 24px; }
+.person-body h3, .person .howto h3 { margin-top: 0; }
+.person-body p + h3 { margin-top: 22px; }
+.person-body p { color: var(--muted); }
+.skills { list-style: none; padding: 0; margin: 8px 0 0; }
+.skills li { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.skills .star { grid-row: span 2; color: var(--gold); font-family: var(--pixel); }
+.skills b { font-family: var(--pixel); color: var(--text); }
+.skills small { color: var(--muted); font-size: 13px; }
+.jobs .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.req li span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+.req canvas.mini { width: 24px; height: 24px; image-rendering: pixelated; }
+.person .howto { margin-top: 24px; padding-top: 18px; border-top: 2px dashed var(--line); }
+.npc-note { margin: 8px 0 0; }
+@media (max-width: 640px) {
+  .person { padding: 18px; }
+  .person-top { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .person-info { width: 100%; text-align: left; }
+  .portrait canvas { width: 160px; height: 160px; }
+  .person-name { font-size: 24px; }
 }

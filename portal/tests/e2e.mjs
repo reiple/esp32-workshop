@@ -66,7 +66,7 @@ try {
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(m.error.message)) : p.res(m.result); }
-    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description + ' @' + JSON.stringify(m.params.exceptionDetails.stackTrace?.callFrames?.slice(0,3).map(f => f.functionName + ':' + f.lineNumber)) || m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.value ?? a.description).join(' '));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text + ' ' + (m.params.entry.url || ''));
   };
@@ -93,7 +93,7 @@ try {
     throw Object.assign(new Error('done'), { done: true });
   }
 
-  const routes = ['home', 'quests', 'inventory', 'pinout', 'guides', 'roadmap', 'log', 'links'];
+  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links'];
   for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['mobile', 390, 844, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
     await go('#home', true);
@@ -161,6 +161,22 @@ try {
   await evaluate(`document.querySelector('[data-item-id="devkitc"]').click()`);
   check('구매처 링크는 새 탭 + noopener', await evaluate(`(() => { const a = document.querySelector('#item-dialog a.ext'); return a.target === '_blank' && a.rel.includes('noopener') && a.href.startsWith('https://'); })()`));
 
+  // 주요 인물
+  await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
+  await evaluate(`document.querySelector('[data-item-id="bobo-case"]').click()`);
+  await sleep(200);
+  check('케이스 상세 창에 제작자 Zoltas님 연결', await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]')?.textContent.includes('Zoltas님')`) === true);
+  await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]').click()`);
+  await sleep(400);
+  check('제작자 링크로 인물 소개로 이동', await evaluate(`location.hash === '#people/zoltas' && !document.querySelector('#item-dialog')?.open && document.activeElement?.id === 'person-zoltas'`) === true);
+  const person = await evaluate(`({ name: document.querySelector('.person-name')?.textContent, jobs: document.querySelectorAll('.jobs .req li').length,
+    waiting: [...document.querySelectorAll('.jobs .req .badge')].filter(b => b.textContent === '제작 대기').length,
+    portrait: (() => { const c = document.querySelector('canvas[data-portrait]'); return c.width === 48 && c.getContext('2d').getImageData(24, 20, 1, 1).data[3] === 255; })() })`);
+  check('Zoltas님 소개: 초상화 + 의뢰 목록(케이스 2개, 제작 대기 2)', person.name === 'Zoltas님' && person.portrait && person.jobs === 2 && person.waiting === 2, JSON.stringify(person));
+  await shot('desktop-people-zoltas');
+  await go('#quests', true);
+  check('퀘스트 카드에 출력 의뢰 중 표시', (await evaluate(`document.querySelector('#quest-robot').textContent`)).includes('Zoltas님께 출력 의뢰 중'));
+
   // 수련장 · 배선도
   await go('#guides/oled', true);
   await sleep(300);
@@ -172,7 +188,7 @@ try {
 
   check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) {
-  if (!e.done) { failed++; console.log('FAIL 실행 중 오류: ' + e.message); }
+  if (!e.done) { failed++; console.log('FAIL 실행 중 오류: ' + e.message); if (errors.length) console.log('  브라우저 오류: ' + errors.join(' | ')); }
 } finally {
   try { ws?.close(); } catch {}
   chrome.kill();

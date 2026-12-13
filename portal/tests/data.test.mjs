@@ -67,6 +67,21 @@ test('배선은 DevKitC V4 헤더에 있는 핀만 쓰고, 플래시 핀(GPIO6~1
   }
 });
 
+test('주요 인물: 필수 항목이 있고, 맡은 분류가 실제 분류이며 초상화가 그려진다', () => {
+  assert.ok(T.people.length >= 1);
+  unique(ids(T.people), '인물');
+  const pixel = read('assets/js/pixel.js');
+  for (const p of T.people) {
+    for (const k of ['name', 'title', 'role', 'quote', 'home']) assert.ok(p[k], `${p.id}.${k} 없음`);
+    assert.ok(p.intro.length && p.skills.length, `${p.id} 소개·특기 없음`);
+    assert.ok(T.categories[p.crafts.category], `${p.id}가 맡은 분류 ${p.crafts.category} 없음`);
+    assert.match(pixel, new RegExp(`\\b${p.portrait}\\(r, blink\\)`), `${p.id} 초상화 함수 없음`);
+  }
+  const zoltas = T.people.find(p => p.id === 'zoltas');
+  assert.equal(zoltas.crafts.category, 'case');
+  assert.equal(T.parts.filter(p => p.category === 'case' && p.status === 'printing').length, 2, 'Zoltas님께 맡긴 출력 요청 2개');
+});
+
 test('외부 링크는 모두 https다', () => {
   for (const g of T.links) for (const [, u] of g.items) assert.match(u, /^https:\/\//);
 });
