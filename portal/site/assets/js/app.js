@@ -140,7 +140,7 @@
     <ul class="req">${parts.map(p => `<li><span>${esc(p.name)}</span>${statusBadge(p.status)}</li>`).join('') || '<li>등록된 준비물이 없습니다.</li>'}</ul>
     <a class="more" href="#inventory/q-${q.id}">부품창고에서 보기 →</a>
   </details>
-  ${parts.filter(x => x.status === 'printing' && crafter(x)).map(x => `<p class="fine npc-note">${esc(x.name)}: <a href="#people/${crafter(x).id}">${esc(crafter(x).name)}</a>께 출력 의뢰 중</p>`).join('')}
+  ${parts.filter(x => x.status === 'printing' && crafter(x)).map(x => `<p class="fine npc-note">${esc(x.name)}: <a href="#people/${esc(crafter(x).id)}">${esc(crafter(x).name)}</a>께 출력 의뢰 중</p>`).join('')}
   ${q.guide ? `<a class="more block" href="#guides/${q.guide}">관련 수련 보기 →</a>` : ''}
 </article>`;
   }
@@ -189,9 +189,9 @@
     if (!grid) return;
     $('#inv-count').textContent = `${list.length}개 항목 / 전체 ${T.parts.length}개`;
     grid.innerHTML = list.length ? list.map(p => `
-<button type="button" class="slot c-${T.status[p.status].color}" data-item-id="${p.id}" aria-haspopup="dialog">
+<button type="button" class="slot c-${T.status[p.status].color}" data-item-id="${esc(p.id)}" aria-haspopup="dialog">
   <span class="rank c-${T.status[p.status].color}" aria-hidden="true">${T.status[p.status].rank}</span>
-  <canvas class="sprite" data-item="${p.category}" aria-hidden="true"></canvas>
+  <canvas class="sprite" data-item="${esc(p.category)}" aria-hidden="true"></canvas>
   <span class="slot-name">${esc(p.name)}</span>
   <span class="slot-meta">${esc(T.categories[p.category])} · ${esc(T.status[p.status].label)}${p.eta ? ' · ' + esc(p.eta) : ''}</span>
 </button>`).join('') : '<p class="empty panel">조건에 맞는 부품이 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
@@ -212,11 +212,11 @@
     dlg.innerHTML = `
 <div class="dialog-body">
   <div class="item-head">
-    <canvas class="sprite big" data-item="${p.category}" aria-hidden="true"></canvas>
+    <canvas class="sprite big" data-item="${esc(p.category)}" aria-hidden="true"></canvas>
     <div><span class="badge c-${s.color}">RANK ${s.rank} · ${esc(s.label)}</span><h2 id="item-title">${esc(p.name)}</h2></div>
   </div>
   <dl class="specs">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-  ${crafter(p) ? `<p class="eyebrow">제작</p><p><a class="more" href="#people/${crafter(p).id}">${esc(crafter(p).name)} · ${esc(crafter(p).title)}</a>${p.status === 'printing' ? ' 께 출력 의뢰 중' : ''}</p>` : ''}
+  ${crafter(p) ? `<p class="eyebrow">제작</p><p><a class="more" href="#people/${esc(crafter(p).id)}">${esc(crafter(p).name)} · ${esc(crafter(p).title)}</a>${p.status === 'printing' ? ' 께 출력 의뢰 중' : ''}</p>` : ''}
   <p class="eyebrow">사용하는 퀘스트</p>
   <p>${qs.length ? qs.map(q => `<a class="more" href="#quests/${q.id}">${esc(q.name)}</a>`).join(' · ') : '아직 배정된 퀘스트가 없습니다.'}</p>
   <div class="actions">
@@ -230,16 +230,17 @@
 
   /* ---------- 주요 인물 ---------- */
   const JOB = { printing: ['제작 대기', 'violet'], shipping: ['배송 중', 'gold'], owned: ['완성 · 수령', 'mint'] };
+  const job = status => Object.hasOwn(JOB, status) ? JOB[status] : ['상태 확인 필요', 'gold'];
   const crafter = part => (T.people || []).find(p => p.crafts && p.crafts.category === part.category);
   const jobsOf = person => T.parts.filter(x => x.category === person.crafts.category);
   function personCard(p) {
     const jobs = jobsOf(p), cat = T.categories[p.crafts.category];
     const count = s => jobs.filter(j => j.status === s).length;
     return `
-<article class="panel person" id="person-${p.id}" tabindex="-1">
+<article class="panel person" id="person-${esc(p.id)}" tabindex="-1">
   <div class="person-top">
     <figure class="portrait">
-      <canvas class="sprite" data-portrait="${p.portrait}" role="img" aria-label="${esc(p.name)}의 상상 초상화"></canvas>
+      <canvas class="sprite" data-portrait="${esc(p.portrait)}" role="img" aria-label="${esc(p.name)}의 상상 초상화"></canvas>
       <figcaption>상상으로 그린 초상화</figcaption>
     </figure>
     <div class="person-info">
@@ -263,7 +264,7 @@
     </section>
     <section class="jobs">
       <div class="row"><h3>맡긴 의뢰</h3><span class="fine">제작 대기 ${count('printing')} · 완성 ${count('owned')}</span></div>
-      <ul class="req">${jobs.map(j => `<li><span><canvas class="sprite mini" data-item="${j.category}" aria-hidden="true"></canvas>${esc(j.name)}</span><span class="badge c-${(JOB[j.status] || JOB.printing)[1]}">${(JOB[j.status] || JOB.printing)[0]}</span></li>`).join('') || '<li>아직 맡긴 의뢰가 없습니다.</li>'}</ul>
+      <ul class="req">${jobs.map(j => `<li><span><canvas class="sprite mini" data-item="${esc(j.category)}" aria-hidden="true"></canvas>${esc(j.name)}</span><span class="badge c-${job(j.status)[1]}">${job(j.status)[0]}</span></li>`).join('') || '<li>아직 맡긴 의뢰가 없습니다.</li>'}</ul>
       <a class="more" href="#inventory/printing">부품창고에서 출력 요청 보기 →</a>
     </section>
   </div>
@@ -271,7 +272,7 @@
     <h3>의뢰하는 법</h3>
     <ol class="bullets">
       <li>출력할 케이스 모델(예: MakerWorld의 BOBO 3.0)을 고릅니다.</li>
-      <li>Notion <b>ESP32 부품창고</b>에 분류 ‘케이스’, 상태 ‘출력 요청’으로 행을 추가하고 링크를 적습니다. 1시간 안에 이 목록에 나타납니다.</li>
+      <li>Notion <b>ESP32 부품창고</b>에 분류 ‘케이스’, 상태 ‘출력 요청’으로 행을 추가하고 링크를 적습니다. 동기화(1시간 간격)가 성공한 뒤 페이지를 새로 열면 이 목록에 나타납니다.</li>
       <li>${esc(p.name)}께 모델과 필요한 수량을 전달합니다.</li>
       <li>완성된 케이스를 받으면 상태를 ‘보유’로 바꿔 의뢰를 마무리합니다.</li>
     </ol>
@@ -621,17 +622,32 @@ ${LESSONS.map((l, i) => `
   }
 
   /* ---------- Notion 동기화 데이터 (esp32-toy-sync 가 1시간마다 갱신) ---------- */
+  /* parts.json 은 신뢰하지 않는다: 형식이 하나라도 틀리면 null(전체를 버리고 내장 데이터 사용).
+     알려진 필드만 골라 담고, id·상태·분류·퀘스트는 허용 값만, 가격은 숫자만, 링크는 https 만 받는다. */
+  const ID_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
+  const str = v => typeof v === 'string' ? v : '';
+  function cleanPart(p) {
+    if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !ID_RE.test(p.id) ||
+      typeof p.name !== 'string' || !p.name || typeof p.spec !== 'string' ||
+      !Object.hasOwn(T.status, p.status) || !Object.hasOwn(T.categories, p.category) || !Array.isArray(p.quests)) return null;
+    const questIds = new Set(T.quests.map(q => q.id));
+    let url = '';
+    try { if (typeof p.url === 'string' && new URL(p.url).protocol === 'https:') url = p.url; } catch { /* 잘못된 주소는 버린다 */ }
+    return {
+      id: p.id, name: p.name, spec: p.spec, status: p.status, category: p.category,
+      quests: p.quests.filter(q => typeof q === 'string' && questIds.has(q)),
+      note: str(p.note), source: str(p.source), eta: str(p.eta), urlLabel: str(p.urlLabel), url,
+      price: Number.isFinite(p.price) && p.price > 0 ? p.price : 0
+    };
+  }
   async function loadSynced() {
     try {
       const res = await fetch('data/parts.json', { cache: 'no-cache', signal: AbortSignal.timeout(3000) });
       if (!res.ok || res.status === 204) return;
       const d = await res.json();
-      const valid = Array.isArray(d.parts) && d.parts.length > 0 && d.parts.every(p =>
-        p && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.spec === 'string' &&
-        T.status[p.status] && T.categories[p.category] && Array.isArray(p.quests));
-      if (!valid) return;
-      const questIds = new Set(T.quests.map(q => q.id));
-      T.parts = d.parts.map(p => ({ ...p, quests: p.quests.filter(q => questIds.has(q)) }));
+      const parts = Array.isArray(d.parts) ? d.parts.map(cleanPart) : [];
+      if (!parts.length || parts.includes(null) || new Set(parts.map(p => p.id)).size !== parts.length) return;
+      T.parts = parts;
       const at = new Date(d.syncedAt);
       T.sync = { at: isNaN(at) ? null : at, count: T.parts.length };
     } catch { /* 파일이 없거나 읽지 못하면 data.js 의 내장 데이터를 쓴다 */ }

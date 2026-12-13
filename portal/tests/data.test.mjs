@@ -75,11 +75,30 @@ test('주요 인물: 필수 항목이 있고, 맡은 분류가 실제 분류이�
     for (const k of ['name', 'title', 'role', 'quote', 'home']) assert.ok(p[k], `${p.id}.${k} 없음`);
     assert.ok(p.intro.length && p.skills.length, `${p.id} 소개·특기 없음`);
     assert.ok(T.categories[p.crafts.category], `${p.id}가 맡은 분류 ${p.crafts.category} 없음`);
-    assert.match(pixel, new RegExp(`\\b${p.portrait}\\(r, blink\\)`), `${p.id} 초상화 함수 없음`);
   }
   const zoltas = T.people.find(p => p.id === 'zoltas');
   assert.equal(zoltas.crafts.category, 'case');
   assert.equal(T.parts.filter(p => p.category === 'case' && p.status === 'printing').length, 2, 'Zoltas님께 맡긴 출력 요청 2개');
+});
+
+test('초상화를 실제로 그린다: 인물마다 고유 그림, 깜빡임은 눈만 바뀌고, 없는 id 는 기본 초상화', () => {
+  // 캔버스 흉내: fillRect 호출을 기록한다
+  const canvas = () => { const calls = []; let fill = ''; return { calls, width: 0, height: 0,
+    getContext: () => ({ clearRect() {}, fillRect: (...r) => calls.push(fill + ':' + r.join(',')), set fillStyle(v) { fill = v; }, get fillStyle() { return fill; } }) }; };
+  const px = { window: {} };
+  vm.runInNewContext(read('assets/js/data.js') + '\n' + read('assets/js/pixel.js'), px);
+  const draw = (id, blink) => { const c = canvas(); px.window.Pixel.portrait(c, id, blink); return c; };
+  const seen = new Set();
+  for (const p of T.people) {
+    const open = draw(p.portrait, false), shut = draw(p.portrait, true);
+    assert.equal(open.width, 48); assert.equal(open.height, 48);
+    assert.ok(open.calls.length > 50, `${p.id} 초상화가 너무 단순함 (${open.calls.length})`);
+    assert.notDeepEqual(open.calls, shut.calls, `${p.id} 깜빡임이 그림을 바꾸지 않음`);
+    const changed = open.calls.filter(x => !shut.calls.includes(x)).length;
+    assert.ok(changed > 0 && changed < 12, `${p.id} 깜빡임은 눈만 바뀌어야 함 (${changed}개 변경)`);
+    const key = open.calls.join('|'); assert.ok(!seen.has(key), `${p.id} 초상화가 다른 인물과 같음`); seen.add(key);
+  }
+  assert.deepEqual(draw('없는-인물', false).calls, draw(T.people[0].portrait, false).calls, '없는 id 는 기본 초상화로');
 });
 
 test('외부 링크는 모두 https다', () => {
