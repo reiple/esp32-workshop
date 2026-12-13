@@ -12,7 +12,7 @@ ESP32 DevKitC와 0.96인치 OLED, 터치 센서, 빔 스플리터 큐브로 작�
 | OLED 표정 로봇 | OLED에 눈을 그리고 터치(TTP223)로 표정 바꾸기, 3D 출력 케이스에 조립 | DevKitC, OLED(I2C), TTP223, BOBO 3.0 케이스 |
 | AMOLED 대시보드 | Waveshare ESP32-S3 1.64인치 AMOLED 터치 보드로 정보 화면 만들기 | ESP32-S3 AMOLED (12/18 도착 예정) |
 
-진행 상황과 부품 현황은 포털에서 확인하세요. 케이스는 포털의 **주요 인물**에 소개된 3D 프린팅 장인 Zoltas님께 출력을 맡깁니다.
+진행 상황과 부품 현황은 포털에서, 완성한 결과물 영상은 포털의 **갤러리**에서 볼 수 있습니다. 케이스는 포털의 **주요 인물**에 소개된 3D 프린팅 장인 Zoltas님께 출력을 맡깁니다.
 
 ## 폴더
 
@@ -21,6 +21,7 @@ ESP32 DevKitC와 0.96인치 OLED, 터치 센서, 빔 스플리터 큐브로 작�
 | [`portal/`](portal/) | 포털 웹사이트, Notion 동기화 서비스, 배포·테스트 스크립트 ([README](portal/README.md)) |
 | [`reference/ESP32-Toy.html`](reference/ESP32-Toy.html) | 포털의 출발점이 된 단일 파일 시안 (도트 그림 원본) |
 | [`CHANGELOG.md`](CHANGELOG.md) | 변경 기록 |
+| `gallery-inbox/` | 갤러리에 올릴 원본 영상을 두는 곳 (커밋하지 않음) |
 
 ## 구성 한눈에
 

@@ -57,7 +57,7 @@ echo "[6/7] 서버에서 컨테이너 올리기"
 # up <태그>            : 새 compose 를 쓰고(직전 것은 compose.yml.prev 로 보관) 올린다
 # up <태그> rollback   : compose.yml.prev 로 되돌려 올린다 (직전 배포의 서비스 구성 그대로)
 up() {
-  { printf 'set -e\nmkdir -p ~/esp32-toy && cd ~/esp32-toy\n'
+  { printf 'set -e\nmkdir -p ~/esp32-toy/media && chmod 755 ~/esp32-toy/media && cd ~/esp32-toy\n'
     printf 'echo "PREV=$(sed -n "s/^IMAGE_TAG=//p" .env 2>/dev/null || true)"\n'
     if [[ "${2:-}" == rollback ]]; then
       printf '[ -f compose.yml.prev ] && cp compose.yml.prev compose.yml\n'

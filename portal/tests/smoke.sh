@@ -8,10 +8,17 @@ NAME="esp32-toy-smoke-$$"
 BASE="http://127.0.0.1:${PORT}"
 fail=0
 
-docker run -d --rm --name "$NAME" -p "127.0.0.1:${PORT}:8080" \
+# 갤러리 폴더(서버 ~/esp32-toy/media 에 해당)를 흉내 낸다: 영상·포스터·숨김 파일·다른 확장자
+MEDIA=$(mktemp -d)
+head -c 4096 /dev/urandom > "$MEDIA/face-1-ab12cd34.mp4"; head -c 100 /dev/urandom > "$MEDIA/face-1-ab12cd34.jpg"
+echo secret > "$MEDIA/.env"; echo note > "$MEDIA/notes.txt"; mkdir "$MEDIA/sub"; cp "$MEDIA/face-1-ab12cd34.mp4" "$MEDIA/sub/"; cp "$MEDIA/face-1-ab12cd34.mp4" "$MEDIA/FACE.mp4"
+chmod -R a+rX "$MEDIA"
+MEDIA_MOUNT=$MEDIA; command -v cygpath >/dev/null && MEDIA_MOUNT=$(cygpath -m "$MEDIA")
+MSYS_NO_PATHCONV=1 docker run -d --rm --name "$NAME" -p "127.0.0.1:${PORT}:8080" \
+  -v "$MEDIA_MOUNT:/usr/share/nginx/html/media:ro" \
   --read-only --tmpfs /tmp:size=8m --cap-drop ALL --security-opt no-new-privileges:true --memory 32m \
   "$IMAGE" >/dev/null
-trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$MEDIA"' EXIT
 
 for i in $(seq 1 30); do
   curl -fsS -o /dev/null "$BASE/healthz" 2>/dev/null && break
@@ -45,12 +52,25 @@ check '버전 파일'          /version.txt                    200 'cache-contro
 check '동기화 전 데이터'   /data/parts.json                204 'cache-control: no-cache'
 check '없는 경로'          /nope                           404 "content-security-policy"
 check '설정 파일 숨김'     /../etc/passwd                  404
+check '갤러리 목록 없음'   /media/gallery.json             204 'cache-control: no-cache'
+check '갤러리 영상'        /media/face-1-ab12cd34.mp4      200 'content-type: video/mp4'
+check '영상 오래 캐시'     /media/face-1-ab12cd34.mp4      200 'immutable'
+check '포스터'             /media/face-1-ab12cd34.jpg      200 'content-type: image/jpeg'
+check '미디어 숨김 파일'   /media/.env                     404
+check '미디어 다른 파일'   /media/notes.txt                404
+check '미디어 폴더 목록'   /media/                         404
+check '미디어 하위 폴더'   /media/sub/face-1-ab12cd34.mp4  404
+check '미디어 대문자 이름' /media/FACE.mp4                 404
+range=$(curl -sS -o /dev/null -w '%{http_code} %{size_download}' -r 0-99 "$BASE/media/face-1-ab12cd34.mp4")
+[[ "$range" == "206 100" ]] && echo "ok   영상 구간 요청(Range) → 206" || { echo "FAIL 영상 구간 요청: $range"; fail=1; }
+printf '{"items":[]}' > "$MEDIA/gallery.json"; chmod 644 "$MEDIA/gallery.json"
+check '갤러리 목록'        /media/gallery.json             200 'cache-control: no-cache'
 
 server=$(curl -sS -D - -o /dev/null "$BASE/" | grep -i '^server:' | tr -d '\r')
 if [[ "$server" =~ [0-9] ]]; then echo "FAIL 서버 버전 노출: $server"; fail=1; else echo "ok   서버 버전 숨김 ($server)"; fi
 
 body=$(curl -sS "$BASE/")
-for f in assets/js/data.js assets/js/pixel.js assets/js/app.js assets/css/portal.css; do
+for f in assets/js/data.js assets/js/pixel.js assets/js/guard.js assets/js/app.js assets/css/portal.css; do
   grep -q "$f" <<<"$body" || { echo "FAIL index.html이 $f 를 불러오지 않음"; fail=1; }
 done
 

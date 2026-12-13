@@ -1,7 +1,8 @@
 # personal-server 의 ~/esp32-toy/compose.yml (deploy.sh 가 올린다)
 #
 #   브라우저 ──HTTPS──▶ caddy (live-talk 프로젝트, :443) ──▶ esp32-toy-web:8080 (정적 포털)
-#                                                               └─ /data/parts.json ◀── esp32-toy-sync (1시간마다 Notion)
+#                                                               ├─ /data/parts.json ◀── esp32-toy-sync (1시간마다 Notion)
+#                                                               └─ /media/ ◀── ~/esp32-toy/media (갤러리 영상, gallery.sh)
 #
 # 웹은 호스트 포트를 열지 않는다. live-talk 의 caddy 와 같은 Docker 네트워크(live-talk_default)에
 # esp32-toy-web 이라는 이름으로 붙고, caddy 가 esp32.reiden.net 요청을 이쪽으로 넘긴다.
@@ -28,6 +29,7 @@ services:
         aliases: [esp32-toy-web]
     volumes:
       - data:/usr/share/nginx/html/data:ro
+      - ./media:/usr/share/nginx/html/media:ro   # 갤러리 영상 (deploy/gallery.sh 가 올림)
     depends_on: [esp32-toy-sync]   # 빈 볼륨을 동기화(uid 1000) 쪽이 먼저 초기화하도록
     tmpfs:
       - /tmp:size=8m

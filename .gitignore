@@ -1,6 +1,11 @@
 # 다른 AI 대화 화면을 저장한 HTML (계정 정보 포함, 계획 내용 없음)
 reference/TASK.md
 
+# 갤러리에 올릴 원본 영상 (공개 저장소에 넣지 않는다. deploy/gallery.sh 로 서버에만 올림)
+gallery-inbox/
+*.mov
+*.MOV
+
 # 비밀값
 .env
 .env.*

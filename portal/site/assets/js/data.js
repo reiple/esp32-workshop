@@ -3,7 +3,7 @@
  * 이 파일만 고치면 모든 화면에 반영된다. 상태 값: owned(보유) / shipping(배송 대기) / printing(출력 요청)
  */
 window.TOY = {
-  version: '1.2.0',
+  version: '1.3.0',
   updated: '2026.12.13',
 
   status: {
@@ -91,6 +91,7 @@ window.TOY = {
   ],
 
   log: [
+    { date: '2026.12.13', title: '갤러리 · 하위 메뉴 (v1.3)', body: '작업 결과물 영상을 날짜별로 · 메뉴를 작업실/공방 일지로 묶음' },
     { date: '2026.12.13', title: '주요 인물 메뉴 추가 (v1.2)', body: '3D 프린팅 장인 Zoltas님 합류 · 케이스 출력 의뢰 연결' },
     { date: '2026.12.13', title: '부품창고 Notion 자동 동기화 (v1.1)', body: 'Notion "ESP32 부품창고" DB를 1시간마다 반영' },
     { date: '2026.12.13', title: 'ESP32 Toy 포털 v1.0 오픈', body: '8개 메뉴 · 부품창고 · 월드맵 · 수련장' },

@@ -44,6 +44,8 @@
     roadmap: ['kkkkkkkkkk', 'kyyyyyyyyk', 'kyggyyyyyk', 'kygggyyyyk', 'kyyggykyyk', 'kyyyykyyyk', 'kyyykyyryk', 'kyyyyyrryk', 'kyyyyyyyyk', 'kkkkkkkkkk'],
     log: ['..........', '.kkkkkkkk.', '.kvvvvvvk.', '.kvyyyyvk.', '.kvvvvvvk.', '.kvvvvvvk.', '.kvvvvvvk.', '.kwwwwwwk.', '.kkkkkkkk.', '..........'],
     people: ['..kkkkkk..', '.krrrrrrk.', '.kffffffk.', '.kfkffkfk.', '.kffffffk.', '.kffeeffk.', '..kkkkkk..', '.kuubbuuk.', 'kuuubbuuuk', 'kkkkkkkkkk'],
+    journal: ['.kkkkkkkk.', 'kvvvvvvvwk', 'kvyyyyvvwk', 'kvvvvvvvwk', 'kvyyyvvvwk', 'kvvvvvvvwk', 'kvyyyyvvwk', 'kvvvvvvvwk', 'kkkkkkkkwk', '.kkkkkkkk.'],
+    gallery: ['kkkkkkkkkk', 'kwkwkwkwkk', 'kkkkkkkkkk', 'kaaayaaaak', 'kaaayyaaak', 'kaaayyyaak', 'kaaayyaaak', 'kaaayaaaak', 'kkkkkkkkkk', 'kwkwkwkwkk'],
     links: ['....kk....', '...kcck...', '..kcwcck..', '.kccwccck.', 'kcccccccck', '.kcccccck.', '..kcccck..', '...kcck...', '....kk....', '..........']
   };
 

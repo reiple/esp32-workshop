@@ -17,9 +17,18 @@
     { id: 'guides', name: '수련장', en: 'GUIDES', desc: '개발 환경 준비와 예제 코드' },
     { id: 'roadmap', name: '월드맵', en: 'ROADMAP', desc: '챕터별 진행 지도' },
     { id: 'log', name: '개발일지', en: 'CHANGELOG', desc: '주문 · 수령 · 작업 기록' },
-    { id: 'links', name: '자료실', en: 'LINKS', desc: '공식 문서와 라이브러리' }
+    { id: 'links', name: '자료실', en: 'LINKS', desc: '공식 문서와 라이브러리' },
+    { id: 'gallery', name: '갤러리', en: 'GALLERY', desc: '날짜별 작업 결과물 영상' }
   ];
   const menu = id => MENUS.find(m => m.id === id);
+  /* 상단 메뉴: 그룹(펼침 메뉴)과 단독 메뉴 */
+  const NAV = [
+    { group: 'workshop', name: '작업실', icon: 'home', items: ['home', 'inventory', 'pinout', 'log', 'links'] },
+    { group: 'journal', name: '공방 일지', icon: 'journal', items: ['quests', 'guides', 'roadmap'] },
+    { route: 'people' },
+    { route: 'gallery' }
+  ];
+  const navLabel = id => id === 'home' ? '작업실 홈' : menu(id).name;
 
   /* ---------- 진행도 저장 (이 브라우저의 localStorage) ---------- */
   const STORE = 'esp32toy.progress.v1';
@@ -99,13 +108,16 @@
 </section>
 
 <div class="section-head"><h2>공방 메뉴</h2></div>
+${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).filter(Boolean)
+    .concat([['그 밖의 곳', NAV.filter(n => n.route).map(n => n.route)]]).map(([title, ids]) => `
+<h3 class="tile-group">${esc(title)}</h3>
 <section class="grid g4 tiles">
-  ${MENUS.slice(1).map(m => `
+  ${ids.map(id => menu(id)).map(m => `
   <a class="tile panel" href="#${m.id}">
     <canvas class="sprite" data-menu="${m.id}" aria-hidden="true"></canvas>
     <span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span>
   </a>`).join('')}
-</section>
+</section>`).join('')}
 
 <section class="split">
   <article class="panel">
@@ -142,6 +154,7 @@
   </details>
   ${parts.filter(x => x.status === 'printing' && crafter(x)).map(x => `<p class="fine npc-note">${esc(x.name)}: <a href="#people/${esc(crafter(x).id)}">${esc(crafter(x).name)}</a>께 출력 의뢰 중</p>`).join('')}
   ${q.guide ? `<a class="more block" href="#guides/${q.guide}">관련 수련 보기 →</a>` : ''}
+  ${(() => { const g = T.gallery.filter(x => x.quest === q.id); return g.length ? `<a class="more block" href="#gallery/${esc(g[0].id)}">결과물 영상 ${g.length}개 보기 →</a>` : ''; })()}
 </article>`;
   }
   function quests(sub) {
@@ -282,6 +295,36 @@
   function people() {
     return pageHead(menu('people'), '공방의 모험을 함께하는 인물들입니다. 초상화는 실제 모습이 아니라 상상으로 그린 도트 일러스트예요.') +
       (T.people || []).map(personCard).join('');
+  }
+
+  /* ---------- 갤러리 ---------- */
+  const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+  const dayLabel = d => `${d.replace(/-/g, '.')} (${WEEK[new Date(d + 'T00:00:00Z').getUTCDay()]})`;
+  const runtime = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  function shotCard(g) {
+    const q = g.quest && T.quests.find(x => x.id === g.quest);
+    return `
+<article class="panel shot${g.orientation === 'portrait' ? ' tall' : ''}" id="shot-${esc(g.id)}" tabindex="-1">
+  <div class="screen">
+    <video controls playsinline preload="none" src="media/${esc(g.video)}"${g.poster ? ` poster="media/${esc(g.poster)}"` : ''} aria-label="${esc(g.title)} 영상"></video>
+  </div>
+  <div class="shot-info">
+    <p class="eyebrow">${q ? `QUEST · ${esc(q.name)}` : 'RESULT'}${g.seconds ? ` · ${runtime(g.seconds)}` : ''}</p>
+    <h3>${esc(g.title)}</h3>
+    ${g.desc ? g.desc.split(/\n{2,}/).map(t => `<p>${esc(t)}</p>`).join('') : ''}
+    ${q ? `<a class="more" href="#quests/${esc(q.id)}">퀘스트 보기 →</a>` : ''}
+  </div>
+</article>`;
+  }
+  function gallery() {
+    const days = [...new Set(T.gallery.map(g => g.date))];
+    return pageHead(menu('gallery'), '작업 결과물을 날짜별로 모았습니다. 영상은 누르면 재생됩니다.') + (days.length
+      ? days.map(d => `
+<section class="gallery-day">
+  <h2 class="day-head"><span class="date">${dayLabel(d)}</span><small>${T.gallery.filter(g => g.date === d).length}개</small></h2>
+  ${T.gallery.filter(g => g.date === d).map(shotCard).join('')}
+</section>`).join('')
+      : `<article class="panel empty"><h2>아직 올린 결과물이 없습니다</h2><p>완성한 작업의 영상을 올리면 날짜별로 이곳에 쌓입니다.</p></article>`);
   }
 
   /* ---------- 배선도 ---------- */
@@ -514,7 +557,7 @@ ${LESSONS.map((l, i) => `
   }
 
   /* ---------- 라우터와 그리기 ---------- */
-  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links };
+  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery };
   const main = $('#main');
 
   function hydrate(root = document) {
@@ -531,6 +574,8 @@ ${LESSONS.map((l, i) => `
     const id = PAGES[route] ? route : 'home';
     const m = MENUS.find(x => x.id === id);
     $$('#nav a').forEach(a => { if (a.dataset.route === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    $$('#nav .nav-group').forEach(g => g.classList.toggle('current', !!$('a[aria-current]', g)));
+    closeMenus();
     main.innerHTML = PAGES[id](sub);
     main.dataset.page = id;
     hydrate(main);
@@ -539,7 +584,8 @@ ${LESSONS.map((l, i) => `
 
     const target = id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))
       : id === 'guides' && sub ? $('#lesson-' + CSS.escape(sub))
-      : id === 'people' && sub ? $('#person-' + CSS.escape(sub)) : null;
+      : id === 'people' && sub ? $('#person-' + CSS.escape(sub))
+      : id === 'gallery' && sub ? $('#shot-' + CSS.escape(sub)) : null;
     if (target) {
       target.classList.add('focus-ring');
       target.scrollIntoView({ block: 'start' });
@@ -553,11 +599,50 @@ ${LESSONS.map((l, i) => `
   }
 
   function buildNav() {
-    $('#nav').innerHTML = MENUS.map(m =>
-      `<a href="#${m.id}" data-route="${m.id}"><canvas class="sprite" data-menu="${m.id}" aria-hidden="true"></canvas><span>${esc(m.name)}</span></a>`).join('');
+    const link = (id, cls = '') => `<a class="${cls}" href="#${id}" data-route="${id}"><canvas class="sprite" data-menu="${id}" aria-hidden="true"></canvas><span>${esc(navLabel(id))}</span></a>`;
+    $('#nav').innerHTML = `<ul class="nav-top">${NAV.map(n => n.route ? `<li>${link(n.route, 'top-link')}</li>` : `
+<li class="nav-group">
+  <button type="button" class="top-link" aria-expanded="false" aria-controls="sub-${n.group}"><canvas class="sprite" data-menu="${n.icon}" aria-hidden="true"></canvas><span>${esc(n.name)}</span><span class="caret" aria-hidden="true">▾</span></button>
+  <ul class="sub" id="sub-${n.group}" hidden>${n.items.map(id => `<li>${link(id)}</li>`).join('')}</ul>
+</li>`).join('')}</ul>`;
     hydrate($('#nav'));
     P.mascot($('#brand-bot'), false);
   }
+
+  /* ---------- 펼침 메뉴 ---------- */
+  function closeMenus(except) {
+    $$('#nav [aria-expanded]').forEach(b => { if (b !== except) { b.setAttribute('aria-expanded', 'false'); $('#' + b.getAttribute('aria-controls')).hidden = true; } });
+  }
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('#nav [aria-expanded]');
+    if (btn) {
+      const open = btn.getAttribute('aria-expanded') !== 'true';
+      closeMenus(btn);
+      btn.setAttribute('aria-expanded', String(open));
+      $('#' + btn.getAttribute('aria-controls')).hidden = !open;
+      if (open) $('#' + btn.getAttribute('aria-controls') + ' a')?.focus();
+      return;
+    }
+    const sub = e.target.closest('#nav .sub a');
+    if (sub) {
+      // 이동하면 render 가 닫지만, 지금 보고 있는 메뉴를 다시 고르면 해시가 그대로라 직접 닫는다
+      const here = sub.getAttribute('href') === (location.hash || '#home');
+      const btn = sub.closest('.nav-group').querySelector('button');
+      closeMenus();
+      if (here) btn.focus();
+      return;
+    }
+    closeMenus();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const open = $('#nav [aria-expanded="true"]');
+    if (open) { closeMenus(); open.focus(); }
+  });
+  document.addEventListener('focusout', e => {
+    const grp = e.target.closest?.('#nav .nav-group');
+    if (grp && e.relatedTarget && !grp.contains(e.relatedTarget)) closeMenus();
+  });
 
   /* ---------- 이벤트 (모두 위임) ---------- */
   document.addEventListener('change', e => {
@@ -642,9 +727,18 @@ ${LESSONS.map((l, i) => `
     return `Notion 동기화 · ${a.getFullYear()}.${p(a.getMonth() + 1)}.${p(a.getDate())} ${p(a.getHours())}:${p(a.getMinutes())}`;
   }
 
+  T.gallery = [];
+  async function loadGallery() {
+    try {
+      const res = await fetch('media/gallery.json', { cache: 'no-cache', signal: AbortSignal.timeout(3000) });
+      if (!res.ok || res.status === 204) return;
+      T.gallery = window.GalleryGuard.cleanGallery(await res.json(), T);
+    } catch { /* 갤러리가 아직 없으면 빈 목록 */ }
+  }
+
   window.addEventListener('hashchange', render);
   buildNav();
-  loadSynced().finally(() => {
+  Promise.allSettled([loadSynced(), loadGallery()]).finally(() => {
     $('#footer-meta').textContent = `v${T.version} · 부품 기록 ${sourceLabel()}`;
     render();
   });

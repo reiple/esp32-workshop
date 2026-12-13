@@ -1,18 +1,21 @@
 # ESP32 Toy 도트 공방 포털
 
-ESP32 Toy 프로젝트의 2D 도트 RPG풍 포털입니다. **https://esp32.reiden.net** (v1.2.0)
+ESP32 Toy 프로젝트의 2D 도트 RPG풍 포털입니다. **https://esp32.reiden.net** (v1.3.0)
 
-| 메뉴 | 내용 |
-|---|---|
-| 작업실 | 오늘의 퀘스트, 레벨·EXP(완료한 제작 단계), 부품 현황, 도착 예정, 최근 기록 |
-| 퀘스트 | 프로젝트별 제작 단계 체크리스트(이 브라우저에 저장), 준비물, 관련 수련 |
-| **부품창고** | 아이템 슬롯 그리드. 검색, 상태(보유·배송 대기·출력 요청)·분류·퀘스트 필터, 상세 창. **Notion에서 1시간마다 동기화** |
-| 주요 인물 | 공방을 돕는 인물 소개. 3D 프린팅 장인 **Zoltas님**(케이스 출력 담당)의 상상 초상화, 소개, 특기, 맡긴 의뢰 목록(부품창고의 케이스 자동 연결) |
-| 배선도 | DevKitC V4 핀맵. 사용 중인 핀, 사용 금지·주의 핀, 모듈별 연결표 |
-| 수련장 | Arduino IDE 설정부터 I2C 스캔, OLED, 큐브용 화면 반전, 터치 입력까지 예제 코드 |
-| 월드맵 | 부품 수령과 퀘스트 진행도로 자동으로 열리는 챕터 지도 |
-| 개발일지 | 주문·수령·작업 기록 |
-| 자료실 | 공식 문서, 라이브러리, 제작 자료 링크 |
+상단 메뉴는 4개이고, 그룹 메뉴(▾)를 누르면 하위 메뉴가 펼쳐집니다(Esc·바깥 클릭으로 닫힘).
+
+| 상단 메뉴 | 하위 메뉴 | 내용 |
+|---|---|---|
+| **작업실** ▾ | 작업실 홈 | 오늘의 퀘스트, 레벨·EXP(완료한 제작 단계), 부품 현황, 도착 예정, 최근 기록 |
+| | **부품창고** | 아이템 슬롯 그리드. 검색, 상태(보유·배송 대기·출력 요청)·분류·퀘스트 필터, 상세 창. **Notion에서 1시간마다 동기화** |
+| | 배선도 | DevKitC V4 핀맵. 사용 중인 핀, 사용 금지·주의 핀, 모듈별 연결표 |
+| | 개발일지 | 주문·수령·작업 기록 |
+| | 자료실 | 공식 문서, 라이브러리, 제작 자료 링크 |
+| **공방 일지** ▾ | 퀘스트 | 프로젝트별 제작 단계 체크리스트(이 브라우저에 저장), 준비물, 관련 수련, 결과물 영상 |
+| | 수련장 | Arduino IDE 설정부터 I2C 스캔, OLED, 큐브용 화면 반전, 터치 입력까지 예제 코드 |
+| | 월드맵 | 부품 수령과 퀘스트 진행도로 자동으로 열리는 챕터 지도 |
+| **주요 인물** | | 공방을 돕는 인물 소개. 3D 프린팅 장인 **Zoltas님**(케이스 출력 담당)의 상상 초상화, 소개, 특기, 맡긴 의뢰 목록 |
+| **갤러리** | | 작업 결과물 영상과 설명을 날짜별로. 퀘스트와 연결하면 퀘스트 카드에 "결과물 영상" 링크가 생김 |
 
 정적 HTML·CSS·JS(빌드 도구·외부 라이브러리 없음)와 한글 픽셀 글꼴 Galmuri로 만들었습니다. 모든 그림은 canvas에 코드로 그립니다. CSP가 `script-src 'self'`라서 인라인 스크립트와 인라인 이벤트 핸들러를 쓰지 않습니다.
 
@@ -68,6 +71,33 @@ portal/
 | 주기 바꾸기 | 서버 `~/esp32-toy/.env`에 `SYNC_INTERVAL_MINUTES=30`을 추가하고 `docker compose up -d` |
 | 토큰 바꾸기 | 위 3번 명령을 다시 실행 |
 
+### 갤러리: 영상 올리기
+
+영상은 공개 저장소와 Docker 이미지에 넣지 않고 서버 `~/esp32-toy/media`에만 둡니다(웹 컨테이너가 읽기 전용으로 붙임). 올리기·고치기·지우기는 재배포 없이 바로 반영됩니다.
+
+```bash
+# 원본 영상(아이폰 .mov 등)은 저장소의 gallery-inbox/ 에 두면 커밋되지 않는다
+bash deploy/gallery.sh add ../gallery-inbox/IMG_2554.mov --date 2026-12-12 --title "표정 표시" \
+  --desc "설명 (빈 줄로 문단 나눔)" --quest robot          # --desc-file 설명.txt 도 가능, --id 로 주소 지정 가능
+bash deploy/gallery.sh list
+bash deploy/gallery.sh edit 2026-12-12-1 --title "새 제목" --desc "..." --quest ""   # 빈 값은 지움
+bash deploy/gallery.sh remove 2026-12-12-1
+```
+
+- **add가 하는 일:**
+  - 로컬 Docker의 ffmpeg 이미지(`esp32-toy-ffmpeg`, 처음 한 번 자동 생성)로 영상을 웹용 MP4로 바꿉니다. H.264와 AAC를 쓰고, 긴 변은 최대 1280px, 30fps이며 faststart로 만듭니다.
+  - **촬영 위치(GPS) 같은 메타데이터를 지우고**, 포스터 이미지를 만듭니다.
+  - 파일 이름에 내용 해시를 붙여 서버로 올립니다(SSH 2번).
+  - 공개 주소에서 목록과 영상을 받아지는지 확인합니다.
+- **안전장치:**
+  - **목록 읽기:** 서버 목록을 읽지 못하거나(SSH 실패), 목록이 손상됐거나(빈 파일, 깨진 JSON, 틀린 항목, 겹치는 id) 하면 아무것도 바꾸지 않고 멈춥니다.
+  - **잠금:** 서버에서 `flock`으로 잠급니다(프로세스가 끝나면 자동으로 풀림). 읽은 뒤 다른 작업이 목록을 바꿨으면(해시 불일치) 반영하지 않습니다.
+  - **반영 순서:** 새 파일, 목록 원자 교체, 삭제 순서로 반영합니다. 목록을 바꾸기 전에 실패하면 쓰이지 않는 새 파일만 남습니다.
+  - **지우는 범위:** 이번 작업으로 목록에서 빠진 영상과 포스터만 지웁니다. 이 도구가 관리하지 않는 파일은 건드리지 않습니다.
+  - **반영 뒤 확인 실패:** 공개 주소 확인이 실패해도 서버 목록은 이미 바뀐 상태입니다. 메시지에 그렇게 표시되니 `list`로 확인하세요.
+- **목록 파일:** 목록은 서버 `media/gallery.json`입니다. nginx는 `media/` 바로 아래의 정해진 이름 형식인 `.mp4`와 `.jpg`만 내보냅니다. 하위 폴더, 숨김 파일, 심볼릭 링크는 내보내지 않습니다. 포털과 같은 검사기(`site/assets/js/guard.js`의 `GalleryGuard`)로 검사합니다. 날짜가 없는 값, `media/` 밖을 가리키는 파일, 겹치는 id는 쓰지 않습니다.
+- **로컬에서 시험:** `GALLERY_DIR=<폴더>`를 주면 서버 대신 로컬 폴더에 씁니다. 그 폴더를 컨테이너의 `/usr/share/nginx/html/media`에 붙여 확인합니다.
+
 ### 그 밖의 내용
 
 퀘스트·배선·개발일지·링크와 내장 부품 데이터는 `site/assets/js/data.js`에 있고, 수련장 레슨은 `site/assets/js/app.js`의 `LESSONS`에 있습니다. 주요 인물은 `data.js`의 `people`에 있고, `crafts.category`로 지정한 분류의 부품이 그 인물의 의뢰 목록과 부품 상세 창에 연결됩니다. 초상화(48×48 도트)는 `pixel.js`의 `PORTRAITS`에 그립니다. 이것들은 고친 뒤 재배포해야 반영됩니다.
@@ -85,10 +115,10 @@ docker build -t esp32-toy-web:dev . && docker build -t esp32-toy-sync:dev sync
 bash tests/smoke.sh esp32-toy-web:dev                             # HTTP·보안 헤더·캐시·비루트
 bash tests/sync-smoke.sh esp32-toy-web:dev esp32-toy-sync:dev     # 가짜 Notion → sync → 볼륨 → web → 브라우저
 
-# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·모바일 9개 화면 + 상호작용)
+# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·모바일 10개 화면 + 상호작용)
 docker run -d --rm --name esp32-dev -p 127.0.0.1:18081:8080 esp32-toy-web:dev
 node tests/e2e.mjs http://127.0.0.1:18081
-node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 82개 통과)
+node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 112개 통과)
 ```
 
 `deploy/deploy.sh`가 위 검사를 모두 자동으로 돌립니다.
@@ -114,7 +144,8 @@ bash deploy/deploy.sh
 브라우저 ──HTTPS──▶ live-talk-caddy-1 (:80/:443, Let's Encrypt)
                        ├─ live.reiden.net  ──▶ web:80              (live-talk)
                        └─ esp32.reiden.net ──▶ esp32-toy-web:8080   (이 포털, ~/esp32-toy)
-                                                  └─ /data/parts.json ◀── esp32-toy-sync ◀── Notion API (1시간)
+                                                  ├─ /data/parts.json ◀── esp32-toy-sync ◀── Notion API (1시간)
+                                                  └─ /media/  ◀── ~/esp32-toy/media (갤러리 영상, gallery.sh)
 ```
 
 - **웹 컨테이너:** 호스트 포트를 열지 않고 `live-talk_default` 네트워크에 `esp32-toy-web` 별칭으로 붙습니다.
