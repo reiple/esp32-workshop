@@ -622,31 +622,14 @@ ${LESSONS.map((l, i) => `
   }
 
   /* ---------- Notion 동기화 데이터 (esp32-toy-sync 가 1시간마다 갱신) ---------- */
-  /* parts.json 은 신뢰하지 않는다: 형식이 하나라도 틀리면 null(전체를 버리고 내장 데이터 사용).
-     알려진 필드만 골라 담고, id·상태·분류·퀘스트는 허용 값만, 가격은 숫자만, 링크는 https 만 받는다. */
-  const ID_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
-  const str = v => typeof v === 'string' ? v : '';
-  function cleanPart(p) {
-    if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !ID_RE.test(p.id) ||
-      typeof p.name !== 'string' || !p.name || typeof p.spec !== 'string' ||
-      !Object.hasOwn(T.status, p.status) || !Object.hasOwn(T.categories, p.category) || !Array.isArray(p.quests)) return null;
-    const questIds = new Set(T.quests.map(q => q.id));
-    let url = '';
-    try { if (typeof p.url === 'string' && new URL(p.url).protocol === 'https:') url = p.url; } catch { /* 잘못된 주소는 버린다 */ }
-    return {
-      id: p.id, name: p.name, spec: p.spec, status: p.status, category: p.category,
-      quests: p.quests.filter(q => typeof q === 'string' && questIds.has(q)),
-      note: str(p.note), source: str(p.source), eta: str(p.eta), urlLabel: str(p.urlLabel), url,
-      price: Number.isFinite(p.price) && p.price > 0 ? p.price : 0
-    };
-  }
+  /* parts.json 검사는 guard.js(window.PartGuard)가 맡는다 */
   async function loadSynced() {
     try {
       const res = await fetch('data/parts.json', { cache: 'no-cache', signal: AbortSignal.timeout(3000) });
       if (!res.ok || res.status === 204) return;
       const d = await res.json();
-      const parts = Array.isArray(d.parts) ? d.parts.map(cleanPart) : [];
-      if (!parts.length || parts.includes(null) || new Set(parts.map(p => p.id)).size !== parts.length) return;
+      const parts = window.PartGuard.cleanAll(d && d.parts, T);
+      if (!parts) return;
       T.parts = parts;
       const at = new Date(d.syncedAt);
       T.sync = { at: isNaN(at) ? null : at, count: T.parts.length };

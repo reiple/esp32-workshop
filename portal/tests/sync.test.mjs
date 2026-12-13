@@ -118,3 +118,56 @@ test('헬스체크: 잠깐 실패는 정상, 3시간 넘게 실패해야 비정�
     assert.equal(health({ startedAt: ago(4), lastAttempt: ago(0), lastError: 'unauthorized' }), 'unhealthy');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+/* ---------- 생산자(sync) ↔ 소비자(포털 guard.js) 계약 ---------- */
+const guardCtx = { window: {}, URL };
+vm.runInNewContext(readFileSync(new URL('../site/assets/js/data.js', import.meta.url), 'utf8') + '\n' +
+  readFileSync(new URL('../site/assets/js/guard.js', import.meta.url), 'utf8'), guardCtx);
+const { PartGuard } = guardCtx.window, TOYDATA = guardCtx.window.TOY;
+const plain = v => JSON.parse(JSON.stringify(v));
+
+test('계약: 동기화가 만든 부품은 포털 검사기를 필드 손실 없이 그대로 통과한다', () => {
+  const { parts } = transform(buildPages());
+  const cleaned = PartGuard.cleanAll(plain(parts), TOYDATA);
+  assert.ok(cleaned, '정상 동기화 결과가 거부됨');
+  assert.deepEqual(plain(cleaned), plain(parts));
+  for (const k of ['note', 'source', 'eta', 'etaDate', 'price', 'url', 'urlLabel']) assert.ok(parts.some(p => p[k] !== undefined), `검사 데이터에 ${k} 가 있어야 의미가 있다`);
+  // 최대 길이(41자) 코드가 겹쳐 번호가 붙어도 통과
+  const base = buildPages()[0], long = 'a'.repeat(41);
+  const twin = () => { const p = structuredClone(base); p.properties['코드'].rich_text[0].plain_text = long; return p; };
+  const dup = transform([twin(), twin(), twin()]);
+  assert.deepEqual(dup.parts.map(p => p.id), [long, long + '-2', long + '-3']);
+  assert.ok(PartGuard.cleanAll(plain(dup.parts), TOYDATA), '번호가 붙은 긴 코드가 거부됨');
+});
+
+test('계약: 형식이 틀린 parts.json 은 전체를 버린다', () => {
+  const ok = plain(transform(buildPages()).parts);
+  const bad = (label, mutate) => {
+    const list = structuredClone(ok); mutate(list);
+    assert.equal(PartGuard.cleanAll(list, TOYDATA), null, label);
+  };
+  bad('id 속성 주입', l => { l[0].id = 'x" onmouseover="alert(1)'; });
+  bad('대문자 id', l => { l[0].id = 'DevKit'; });
+  bad('중복 id', l => { l[1].id = l[0].id; });
+  bad('상태 배열', l => { l[0].status = ['owned']; });
+  bad('분류 배열', l => { l[0].category = ['case']; });
+  bad('상속 프로퍼티 상태', l => { l[0].status = 'toString'; });
+  bad('상속 프로퍼티 분류', l => { l[0].category = '__proto__'; });
+  bad('이름 없음', l => { delete l[0].name; });
+  bad('빈 이름', l => { l[0].name = '  '; });
+  bad('규격 숫자', l => { l[0].spec = 3; });
+  bad('퀘스트 문자열', l => { l[0].quests = 'robot'; });
+  bad('부품이 배열', l => { l[0] = []; });
+  bad('null 부품', l => { l[0] = null; });
+  assert.equal(PartGuard.cleanAll([], TOYDATA), null, '빈 목록');
+  assert.equal(PartGuard.cleanAll('parts', TOYDATA), null, '배열 아님');
+});
+
+test('계약: 선택 필드가 틀리면 그 필드만 버린다', () => {
+  const p = { id: 'x', name: '부품', spec: '', status: 'owned', category: 'case', quests: ['robot', 'nope', 3],
+    price: 1.5, url: 'javascript:alert(1)', eta: 5, etaDate: '12/18', note: '<b>메모</b>', extra: '<script>' };
+  assert.deepEqual(plain(PartGuard.clean(p, TOYDATA)), { id: 'x', name: '부품', spec: '', status: 'owned', category: 'case', quests: ['robot'], note: '<b>메모</b>' });
+  for (const price of ['39000', -1, 0, NaN, Infinity]) assert.equal(PartGuard.clean({ ...p, price }, TOYDATA).price, undefined, String(price));
+  assert.equal(PartGuard.clean({ ...p, url: 'http://example.com' }, TOYDATA).url, undefined);
+  assert.equal(PartGuard.clean({ ...p, url: 'https://example.com/a' }, TOYDATA).url, 'https://example.com/a');
+});
