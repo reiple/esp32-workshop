@@ -239,6 +239,19 @@ try {
   await evaluate(`document.querySelector('#sub-workshop a[data-route="inventory"]').click()`);
   await sleep(300);
   check('하위 메뉴로 이동하면 메뉴가 닫히고 그룹이 현재 위치로 표시', await evaluate(`location.hash === '#inventory' && document.querySelector('#sub-workshop').hidden && document.querySelector('[aria-controls="sub-workshop"]').closest('.nav-group').classList.contains('current')`) === true);
+  // 지금 보고 있는 메뉴를 다시 골라도 닫히고 초점은 그룹 버튼으로
+  await evaluate(`document.querySelector('[aria-controls="sub-workshop"]').click()`);
+  await evaluate(`document.querySelector('#sub-workshop a[data-route="inventory"]').click()`);
+  await sleep(200);
+  check('현재 페이지를 다시 고르면 메뉴 닫힘 · 초점 복귀', await evaluate(`document.querySelector('#sub-workshop').hidden && document.activeElement === document.querySelector('[aria-controls="sub-workshop"]')`) === true);
+  // 키보드: 버튼에 초점을 두고 Enter 로 열기
+  const key = async (k, code, vk) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, text: k === 'Enter' ? '\r' : undefined }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(150); };
+  await evaluate(`document.querySelector('[aria-controls="sub-journal"]').focus()`);
+  await key('Enter', 'Enter', 13);
+  check('Enter 로 하위 메뉴 열림 · 첫 항목 초점', await evaluate(`!document.querySelector('#sub-journal').hidden && document.activeElement === document.querySelector('#sub-journal a')`) === true);
+  await key('Enter', 'Enter', 13);
+  await sleep(300);
+  check('Enter 로 하위 항목 이동 (퀘스트) · 메뉴 닫힘', await evaluate(`location.hash === '#quests' && document.querySelector('#sub-journal').hidden`) === true);
   await evaluate(`document.querySelector('[aria-controls="sub-journal"]').click()`);
   await evaluate(`document.querySelector('main h1').click()`);
   check('바깥을 누르면 닫힘', await evaluate(`document.querySelector('#sub-journal').hidden`) === true);

@@ -1,10 +1,14 @@
 // 갤러리 목록(gallery.json) 편집기. deploy/gallery.sh 가 부른다.
-//   node gallery-json.mjs <현재 json 파일|-> <출력 파일> add  '<항목 JSON>'
-//   node gallery-json.mjs <현재 json 파일|-> <출력 파일> edit '<id>' '<바꿀 필드 JSON>'
-//   node gallery-json.mjs <현재 json 파일|-> <출력 파일> remove '<id>'
-//   node gallery-json.mjs <현재 json 파일|-> -          list
-// 포털과 같은 검사기(site/assets/js/guard.js)로 확인해, 포털이 버릴 항목은 아예 쓰지 않는다.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+//   node gallery-json.mjs <현재 목록|-> <출력 폴더> add    '<항목 JSON>'
+//   node gallery-json.mjs <현재 목록|-> <출력 폴더> edit   '<id>' '<바꿀 필드 JSON>'
+//   node gallery-json.mjs <현재 목록|-> <출력 폴더> remove '<id>'
+//   node gallery-json.mjs <현재 목록|-> -           list
+// "-" 는 서버에 목록 파일이 아직 없다는 뜻이다(처음). 목록 파일이 있는데 읽을 수 없거나
+// 형식이 틀리면(빈 파일, 깨진 JSON, 검사기가 버릴 항목, 겹치는 id) 아무것도 쓰지 않고 멈춘다.
+// 출력 폴더에 gallery.json 과 delete.list(예전 목록에만 있던 영상·포스터 이름)를 쓴다.
+// 포털과 같은 검사기(site/assets/js/guard.js)를 쓴다.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import vm from 'node:vm';
 
 const site = new URL('../site/assets/js/', import.meta.url);
@@ -12,17 +16,26 @@ const ctx = { window: {}, URL };
 vm.runInNewContext(readFileSync(new URL('data.js', site), 'utf8') + '\n' + readFileSync(new URL('guard.js', site), 'utf8'), ctx);
 const T = ctx.window.TOY, { cleanShot } = ctx.window.GalleryGuard;
 
-const [src, out, op, a1, a2] = process.argv.slice(2);
+const [src, outDir, op, a1, a2] = process.argv.slice(2);
 const fail = msg => { console.error('[gallery] ' + msg); process.exit(1); };
-let doc = { items: [] };
-if (src && src !== '-' && existsSync(src)) {
-  const raw = readFileSync(src, 'utf8').trim();
-  if (raw) { try { doc = JSON.parse(raw); } catch { fail('서버의 gallery.json 을 읽지 못했습니다'); } }
+const check = g => { const c = cleanShot(g, T); if (!c) fail(`형식이 맞지 않습니다: ${JSON.stringify(g)}`); return JSON.parse(JSON.stringify(c)); };
+
+let items = [];
+if (src && src !== '-') {
+  let doc;
+  try { doc = JSON.parse(readFileSync(src, 'utf8')); } catch { fail('서버 목록(gallery.json)을 읽지 못했습니다. 손상된 목록은 고치지 않습니다'); }
+  if (!doc || !Array.isArray(doc.items)) fail('서버 목록에 items 배열이 없습니다. 손상된 목록은 고치지 않습니다');
+  const seen = new Set();
+  for (const g of doc.items) {
+    if (!cleanShot(g, T)) fail(`서버 목록에 형식이 틀린 항목이 있습니다: ${JSON.stringify(g)}`);
+    if (seen.has(g.id)) fail(`서버 목록에 id "${g.id}" 가 겹칩니다`);
+    seen.add(g.id);
+  }
+  items = doc.items;
 }
-if (!Array.isArray(doc.items)) doc.items = [];
-const items = doc.items;
+const refs = list => new Set(list.flatMap(g => [g.video, g.poster].filter(Boolean)));
+const before = refs(items);
 const find = id => items.findIndex(g => g.id === id);
-const check = g => { const c = cleanShot(g, T); if (!c) fail(`형식이 맞지 않습니다: ${JSON.stringify(g)}`); return c; };
 
 if (op === 'list') {
   if (!items.length) console.log('(비어 있음)');
@@ -30,15 +43,17 @@ if (op === 'list') {
   process.exit(0);
 } else if (op === 'add') {
   const g = check(JSON.parse(a1));
-  if (find(g.id) >= 0) fail(`id "${g.id}" 가 이미 있습니다. 바꾸려면 edit, 영상을 바꾸려면 remove 후 add`);
+  if (find(g.id) >= 0) fail(`id "${g.id}" 가 이미 있습니다. 내용은 edit, 영상은 remove 후 add`);
+  if (before.has(g.video) || (g.poster && before.has(g.poster))) fail('같은 파일 이름이 이미 목록에 있습니다');
   items.push(g);
 } else if (op === 'edit') {
   const i = find(a1);
   if (i < 0) fail(`id "${a1}" 가 없습니다`);
   const patch = JSON.parse(a2);
   for (const k of ['id', 'video', 'poster']) if (k in patch) fail(`${k} 는 바꿀 수 없습니다`);
-  items[i] = check({ ...items[i], ...patch });
-  for (const [k, v] of Object.entries(patch)) if (v === '' || v === null) delete items[i][k];
+  const next = { ...items[i], ...patch };
+  for (const [k, v] of Object.entries(patch)) if (v === '' || v === null) delete next[k];
+  items[i] = check(next);
 } else if (op === 'remove') {
   const i = find(a1);
   if (i < 0) fail(`id "${a1}" 가 없습니다`);
@@ -46,5 +61,8 @@ if (op === 'list') {
 } else fail('알 수 없는 명령: ' + op);
 
 items.sort((x, y) => y.date.localeCompare(x.date));
-writeFileSync(out, JSON.stringify({ updatedAt: new Date().toISOString(), items }, null, 2) + '\n');
-console.log(`[gallery] ${op} 완료 · 항목 ${items.length}개`);
+const after = refs(items);
+const gone = [...before].filter(f => !after.has(f));
+writeFileSync(join(outDir, 'gallery.json'), JSON.stringify({ updatedAt: new Date().toISOString(), items }, null, 2) + '\n');
+writeFileSync(join(outDir, 'delete.list'), gone.map(f => f + '\n').join(''));
+console.log(`[gallery] ${op} 준비 · 항목 ${items.length}개${gone.length ? ` · 지울 파일 ${gone.length}개` : ''}`);

@@ -13,8 +13,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 HOST=${DEPLOY_HOST:-personal-server}
-SSH=${SSH:-/c/Windows/System32/OpenSSH/ssh.exe}
-[ -x "$SSH" ] || SSH=ssh
+# SSH 를 따로 주지 않으면 Windows OpenSSH(ssh-agent 에 키가 있음), 없으면 ssh
+if [ -z "${SSH:-}" ]; then SSH=/c/Windows/System32/OpenSSH/ssh.exe; [ -x "$SSH" ] || SSH=ssh; fi
 URL=${PUBLIC_URL:-https://esp32.reiden.net}
 FFMPEG_IMAGE=esp32-toy-ffmpeg:1
 log() { printf '[gallery] %s\n' "$*"; }
@@ -25,36 +25,61 @@ winpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf 
 cmd=${1:-}; shift || true
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 
-# ---- 현재 목록 가져오기 / 올리기 (서버는 SSH 접속 1번씩) ----
-fetch_json() {
-  if [ -n "${GALLERY_DIR:-}" ]; then cat "$GALLERY_DIR/gallery.json" 2>/dev/null || true
-  else "$SSH" -o BatchMode=yes "$HOST" 'cat ~/esp32-toy/media/gallery.json 2>/dev/null || true'; fi > "$WORK/current.json"
-}
-# $WORK/up 의 파일(영상·포스터·gallery.json)을 올리고, 목록에 없는 영상·포스터는 지운다
-push_dir() {
-  chmod 644 "$WORK"/up/* 2>/dev/null || true
-  local script='set -e; cd "$1"; t=$(mktemp -d .in.XXXXXX); tar xf - -C "$t"; chmod 644 "$t"/*
-    for f in "$t"/*.mp4 "$t"/*.jpg; do [ -e "$f" ] && mv -f "$f" .; done
-    mv -f "$t/gallery.json" gallery.json; rmdir "$t"
-    for f in *.mp4 *.jpg; do [ -e "$f" ] || continue; grep -qF "\"$f\"" gallery.json || rm -f -- "$f"; done
-    echo "남은 파일: $(ls | wc -l)개, $(du -sh . | cut -f1)"'
-  if [ -n "${GALLERY_DIR:-}" ]; then
-    mkdir -p "$GALLERY_DIR"; tar cf - -C "$WORK/up" . | bash -c "$script" _ "$GALLERY_DIR"
+# ---- 서버 쪽 작업 (로컬 시험 모드에서도 같은 스크립트를 bash 로 돌린다) ----
+# 목록 읽기: 첫 줄에 상태와 해시. EXISTS <sha256> / MISSING / BAD(파일이 아닌 것)
+READ_SCRIPT='f="$1/gallery.json"
+if [ -f "$f" ]; then echo "EXISTS $(sha256sum < "$f" | cut -c1-64)"; cat "$f"
+elif [ -e "$f" ]; then echo BAD; else echo MISSING; fi'
+# 반영: 잠금 → 읽은 뒤 목록이 바뀌었으면 중단 → 새 영상·포스터 → 목록 원자 교체 → 예전 목록에만 있던 파일 삭제.
+# 새 파일은 이름에 내용 해시가 있어 기존 파일을 덮지 않는다. 목록 교체 전에 실패하면 쓰이지 않는 새 파일만 남는다.
+APPLY_SCRIPT='set -euo pipefail
+cd "$1"; want=$2
+find . -maxdepth 1 -name .lock -type d -mmin +10 -exec rmdir {} + 2>/dev/null || true   # 비정상 종료로 남은 잠금
+for i in $(seq 1 30); do mkdir .lock 2>/dev/null && break; [ "$i" = 30 ] && { echo "다른 작업이 진행 중입니다(.lock)"; exit 3; }; sleep 1; done
+t=$(mktemp -d .in.XXXXXX); trap '"'"'rm -rf "$t"; rmdir .lock'"'"' EXIT
+tar xf - -C "$t"
+now=none; [ -f gallery.json ] && now=$(sha256sum < gallery.json | cut -c1-64)
+[ "$now" = "$want" ] || { echo "목록을 읽은 뒤 서버 목록이 바뀌었습니다. 다시 실행하세요"; exit 4; }
+name_ok() { [[ $1 =~ ^[a-z0-9][a-z0-9-]{0,80}\.(mp4|jpg)$ ]]; }
+for f in "$t"/*; do n=${f##*/}; case $n in gallery.json|delete.list) ;; *) name_ok "$n" || { echo "허용하지 않는 파일 이름: $n"; exit 5; } ;; esac; done
+[ -s "$t/gallery.json" ] || { echo "새 목록이 비어 있습니다"; exit 5; }
+for f in "$t"/*.mp4 "$t"/*.jpg; do [ -e "$f" ] || continue; chmod 644 "$f"; mv -f "$f" .; done
+chmod 644 "$t/gallery.json"; mv -f "$t/gallery.json" gallery.json
+if [ -f "$t/delete.list" ]; then while IFS= read -r n; do name_ok "$n" && rm -f -- "$n"; done < "$t/delete.list"; fi
+echo "반영 완료 · 파일 $(ls | wc -l)개 · $(du -sh . | cut -f1)"'
+
+remote() { # remote <스크립트> <인자...> : 서버(또는 GALLERY_DIR)에서 스크립트 실행, 표준 입력 전달
+  local script=$1; shift
+  if [ -n "${GALLERY_DIR:-}" ]; then mkdir -p "$GALLERY_DIR"; bash -c "$script" _ "$GALLERY_DIR" "$@"
   else
-    # 표준 입력은 tar 가 쓰므로 스크립트는 base64 로 명령줄에 싣는다
+    # 표준 입력은 tar 가 쓰므로 스크립트는 base64 로 명령줄에 싣는다 (인자는 해시뿐이라 따옴표가 필요 없다)
     local b64; b64=$(printf %s "$script" | base64 | tr -d '\n')
-    tar cf - -C "$WORK/up" . | "$SSH" -o BatchMode=yes "$HOST" \
-      "mkdir -p ~/esp32-toy/media && chmod 755 ~/esp32-toy/media && bash -c \"\$(echo $b64 | base64 -d)\" _ ~/esp32-toy/media"
+    "$SSH" -o BatchMode=yes "$HOST" "mkdir -p ~/esp32-toy/media && chmod 755 ~/esp32-toy/media && bash -c \"\$(echo $b64 | base64 -d)\" _ ~/esp32-toy/media $*"
   fi
 }
-json_edit() { mkdir -p "$WORK/up"; node deploy/gallery-json.mjs "$WORK/current.json" "$WORK/up/gallery.json" "$@"; }
+BASE= SRC=  # 읽을 때의 서버 목록 해시(없으면 none)와 그 내용 파일(없으면 -)
+fetch_json() {
+  remote "$READ_SCRIPT" < /dev/null > "$WORK/read.out" || die "서버 목록을 읽지 못했습니다 (SSH 실패). 아무것도 바꾸지 않았습니다"
+  local head; head=$(head -1 "$WORK/read.out" | tr -d '\r')
+  case "$head" in
+    "EXISTS "*) BASE=${head#EXISTS }; tail -n +2 "$WORK/read.out" > "$WORK/current.json"; SRC="$WORK/current.json" ;;
+    MISSING) BASE=none; : > "$WORK/current.json"; SRC=- ;;
+    *) die "서버 목록 상태를 알 수 없습니다: ${head:-(응답 없음)}" ;;
+  esac
+  [[ $BASE =~ ^([0-9a-f]{64}|none)$ ]] || die "서버 목록 해시가 이상합니다: $BASE"
+}
+json_edit() { mkdir -p "$WORK/up"; node deploy/gallery-json.mjs "$SRC" "$WORK/up" "$@"; }
+push_dir() {
+  [ -z "${GALLERY_BEFORE_PUSH:-}" ] || eval "$GALLERY_BEFORE_PUSH"   # 시험용: 읽기와 반영 사이에 끼어들기
+  tar cf - -C "$WORK/up" . | remote "$APPLY_SCRIPT" "$BASE" || die "서버에 반영하지 못했습니다 (위 메시지 참고)"
+}
 verify() {
   [ -n "${GALLERY_DIR:-}" ] && return 0
-  local body; body=$(curl -fsS "$URL/media/gallery.json") || die "공개 주소에서 gallery.json 을 읽지 못했습니다"
-  if [ -n "${1:-}" ]; then printf '%s' "$body" | grep -qF "\"$1\"" || die "공개 목록에 $1 이 보이지 않습니다"; fi
+  local body; body=$(curl -fsS "$URL/media/gallery.json") || die "공개 주소에서 gallery.json 을 읽지 못했습니다 (서버 목록은 이미 바뀌었습니다)"
+  if [ -n "${1:-}" ]; then printf '%s' "$body" | grep -qF "\"$1\"" || die "공개 목록에 $1 이 보이지 않습니다 (서버 목록은 이미 바뀌었습니다)"; fi
   if [ -n "${2:-}" ]; then
     local code; code=$(curl -s -o /dev/null -w '%{http_code}' -r 0-1023 "$URL/media/$2")
-    [ "$code" = 206 ] || die "영상을 받지 못했습니다 (HTTP $code)"
+    [ "$code" = 206 ] || die "영상을 받지 못했습니다 (HTTP $code, 서버 목록은 이미 바뀌었습니다)"
   fi
   log "공개 주소 확인: $URL/#gallery${1:+/$1}"
 }
@@ -79,7 +104,7 @@ jstr() { node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$1"; }
 
 case "$cmd" in
   list)
-    fetch_json; node deploy/gallery-json.mjs "$WORK/current.json" - list ;;
+    fetch_json; node deploy/gallery-json.mjs "$SRC" - list ;;
 
   add)
     parse "$@"

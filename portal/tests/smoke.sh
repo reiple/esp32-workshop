@@ -11,7 +11,8 @@ fail=0
 # 갤러리 폴더(서버 ~/esp32-toy/media 에 해당)를 흉내 낸다: 영상·포스터·숨김 파일·다른 확장자
 MEDIA=$(mktemp -d)
 head -c 4096 /dev/urandom > "$MEDIA/face-1-ab12cd34.mp4"; head -c 100 /dev/urandom > "$MEDIA/face-1-ab12cd34.jpg"
-echo secret > "$MEDIA/.env"; echo note > "$MEDIA/notes.txt"; chmod 755 "$MEDIA"; chmod 644 "$MEDIA"/* "$MEDIA/.env"
+echo secret > "$MEDIA/.env"; echo note > "$MEDIA/notes.txt"; mkdir "$MEDIA/sub"; cp "$MEDIA/face-1-ab12cd34.mp4" "$MEDIA/sub/"; cp "$MEDIA/face-1-ab12cd34.mp4" "$MEDIA/FACE.mp4"
+chmod -R a+rX "$MEDIA"
 MEDIA_MOUNT=$MEDIA; command -v cygpath >/dev/null && MEDIA_MOUNT=$(cygpath -m "$MEDIA")
 MSYS_NO_PATHCONV=1 docker run -d --rm --name "$NAME" -p "127.0.0.1:${PORT}:8080" \
   -v "$MEDIA_MOUNT:/usr/share/nginx/html/media:ro" \
@@ -58,6 +59,8 @@ check '포스터'             /media/face-1-ab12cd34.jpg      200 'content-type:
 check '미디어 숨김 파일'   /media/.env                     404
 check '미디어 다른 파일'   /media/notes.txt                404
 check '미디어 폴더 목록'   /media/                         404
+check '미디어 하위 폴더'   /media/sub/face-1-ab12cd34.mp4  404
+check '미디어 대문자 이름' /media/FACE.mp4                 404
 range=$(curl -sS -o /dev/null -w '%{http_code} %{size_download}' -r 0-99 "$BASE/media/face-1-ab12cd34.mp4")
 [[ "$range" == "206 100" ]] && echo "ok   영상 구간 요청(Range) → 206" || { echo "FAIL 영상 구간 요청: $range"; fail=1; }
 printf '{"items":[]}' > "$MEDIA/gallery.json"; chmod 644 "$MEDIA/gallery.json"

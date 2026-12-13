@@ -623,7 +623,16 @@ ${LESSONS.map((l, i) => `
       if (open) $('#' + btn.getAttribute('aria-controls') + ' a')?.focus();
       return;
     }
-    if (!e.target.closest('#nav .sub')) closeMenus();
+    const sub = e.target.closest('#nav .sub a');
+    if (sub) {
+      // 이동하면 render 가 닫지만, 지금 보고 있는 메뉴를 다시 고르면 해시가 그대로라 직접 닫는다
+      const here = sub.getAttribute('href') === (location.hash || '#home');
+      const btn = sub.closest('.nav-group').querySelector('button');
+      closeMenus();
+      if (here) btn.focus();
+      return;
+    }
+    closeMenus();
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;

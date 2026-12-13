@@ -1,10 +1,10 @@
 // 갤러리 목록 검사기(guard.js)와 편집기(deploy/gallery-json.mjs) 검사
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
 
 const js = p => readFileSync(new URL('../site/assets/js/' + p, import.meta.url), 'utf8');
@@ -39,28 +39,93 @@ test('검사기: 목록은 날짜 내림차순, 같은 날은 원래 순서, 중
   assert.deepEqual(plain(cleanGallery({ items: 'x' }, T)), []);
 });
 
-test('편집기: 추가·수정·삭제와 거부', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'esp32toy-gallery-'));
-  const tool = new URL('../deploy/gallery-json.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-  const file = join(dir, 'g.json');
-  const run = (...args) => execFileSync(process.execPath, [tool, file, file, ...args], { encoding: 'utf8', stdio: 'pipe' });
-  const fails = (...args) => assert.throws(() => run(...args), undefined, args.join(' '));
-  const read = () => JSON.parse(readFileSync(file, 'utf8'));
+const tool = new URL('../deploy/gallery-json.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const tmp = () => mkdtempSync(join(tmpdir(), 'esp32toy-gallery-'));
+
+test('편집기: 추가·수정·삭제, 지울 파일 목록, 거부', () => {
+  const dir = tmp(), cur = join(dir, 'gallery.json');
+  // 편집기는 <현재 목록|-> <출력 폴더> 로 받는다. 출력 폴더 = 현재 목록 폴더로 두면 이어서 고칠 수 있다
+  const run = (src, ...args) => execFileSync(process.execPath, [tool, src, dir, ...args], { encoding: 'utf8', stdio: 'pipe' });
+  const fails = (src, ...args) => assert.throws(() => run(src, ...args), undefined, args.join(' '));
+  const read = () => JSON.parse(readFileSync(cur, 'utf8'));
+  const dels = () => readFileSync(join(dir, 'delete.list'), 'utf8').split('\n').filter(Boolean);
   try {
-    run('add', JSON.stringify({ ...ok, id: 'old', date: '2026-12-01', video: 'old-1.mp4' }));
-    run('add', JSON.stringify({ ...ok, quest: 'robot' }));
+    run('-', 'add', JSON.stringify({ ...ok, id: 'old', date: '2026-12-01', video: 'old-1.mp4', poster: 'old-1.jpg' }));
+    run(cur, 'add', JSON.stringify({ ...ok, quest: 'robot' }));
     assert.deepEqual(read().items.map(g => g.id), ['face-1', 'old'], '날짜 내림차순 저장');
-    fails('add', JSON.stringify(ok));                                    // 같은 id
-    fails('add', JSON.stringify({ ...ok, id: 'x', video: '../x.mp4' })); // 검사기가 버릴 항목
-    run('edit', 'face-1', JSON.stringify({ title: '새 제목', quest: '' }));
+    assert.deepEqual(dels(), []);
+    fails(cur, 'add', JSON.stringify({ ...ok, id: 'face-2' }));               // 같은 파일 이름
+    fails(cur, 'add', JSON.stringify(ok));                                    // 같은 id
+    fails(cur, 'add', JSON.stringify({ ...ok, id: 'x', video: '../x.mp4' })); // 검사기가 버릴 항목
+    run(cur, 'edit', 'face-1', JSON.stringify({ title: '새 제목', quest: '' }));
     assert.equal(read().items[0].title, '새 제목');
     assert.equal(read().items[0].quest, undefined, '빈 값은 필드 삭제');
-    fails('edit', 'face-1', JSON.stringify({ video: 'other.mp4' }));     // 영상 바꾸기는 remove + add
-    fails('edit', 'nope', JSON.stringify({ title: 'x' }));
-    run('remove', 'old');
+    fails(cur, 'edit', 'face-1', JSON.stringify({ video: 'other.mp4' }));     // 영상 바꾸기는 remove + add
+    fails(cur, 'edit', 'nope', JSON.stringify({ title: 'x' }));
+    run(cur, 'remove', 'old');
     assert.deepEqual(read().items.map(g => g.id), ['face-1']);
-    writeFileSync(file, '{ broken');
-    fails('remove', 'face-1');                                            // 깨진 목록을 덮어쓰지 않는다
-    assert.equal(readFileSync(file, 'utf8'), '{ broken');
+    assert.deepEqual(dels(), ['old-1.mp4', 'old-1.jpg'], '지운 항목의 영상·포스터만 지울 목록에');
+    // 서버 목록이 손상됐으면 아무것도 쓰지 않는다 (빈 목록으로 덮어 기존 영상을 지우는 일을 막음)
+    const good = readFileSync(cur, 'utf8');
+    for (const [label, body] of [['깨진 JSON', '{ broken'], ['빈 파일', ''], ['items 없음', '{}'],
+      ['틀린 항목', JSON.stringify({ items: [{ ...ok, video: '../x.mp4' }] })], ['겹치는 id', JSON.stringify({ items: [ok, { ...ok, video: 'b.mp4' }] })]]) {
+      const bad = join(dir, 'bad.json'); writeFileSync(bad, body);
+      writeFileSync(cur, good);
+      assert.throws(() => execFileSync(process.execPath, [tool, bad, dir, 'add', JSON.stringify({ ...ok, id: 'n', video: 'n.mp4' })], { stdio: 'pipe' }), undefined, label);
+      assert.equal(readFileSync(cur, 'utf8'), good, label + ': 출력을 쓰지 않음');
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* ---------- gallery.sh 반영 단계 (영상 변환이 필요 없는 edit/remove 로, 서버 대신 로컬 폴더) ---------- */
+const BASH = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/bash.exe') ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+const script = new URL('../deploy/gallery.sh', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const sh = (env, ...args) => spawnSync(BASH, [script, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+function seed() {
+  const dir = tmp().replace(/\\/g, '/');
+  const items = [
+    { ...ok, id: 'a', video: 'a-1.mp4', poster: 'a-1.jpg' },
+    { ...ok, id: 'b', date: '2026-12-01', video: 'b-1.mp4', poster: 'b-1.jpg' }];
+  writeFileSync(join(dir, 'gallery.json'), JSON.stringify({ items }));
+  for (const n of ['a-1.mp4', 'a-1.jpg', 'b-1.mp4', 'b-1.jpg', 'backup.mp4', 'notes.txt']) writeFileSync(join(dir, n), n);
+  return dir;
+}
+const files = dir => readdirSync(dir).filter(n => !n.startsWith('.')).sort();
+
+test('gallery.sh: remove 는 그 항목의 파일만 지우고, 관리하지 않는 파일은 남긴다', () => {
+  const dir = seed();
+  try {
+    const r = sh({ GALLERY_DIR: dir }, 'remove', 'b');
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    assert.deepEqual(files(dir), ['a-1.jpg', 'a-1.mp4', 'backup.mp4', 'gallery.json', 'notes.txt']);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'gallery.json'), 'utf8')).items.map(g => g.id), ['a']);
+    assert.ok(!existsSync(join(dir, '.lock')), '잠금 해제');
+    const e = sh({ GALLERY_DIR: dir }, 'edit', 'a', '--title', '새 제목', '--desc', '');
+    assert.equal(e.status, 0, e.stderr);
+    assert.equal(JSON.parse(readFileSync(join(dir, 'gallery.json'), 'utf8')).items[0].title, '새 제목');
+    assert.deepEqual(files(dir), ['a-1.jpg', 'a-1.mp4', 'backup.mp4', 'gallery.json', 'notes.txt'], 'edit 는 파일을 지우지 않음');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('gallery.sh: 손상된 목록·읽기 실패·도중 변경이면 아무것도 바꾸지 않는다', () => {
+  for (const [label, prep, env] of [
+    ['깨진 목록', d => writeFileSync(join(d, 'gallery.json'), '{ broken'), {}],
+    ['빈 목록 파일', d => writeFileSync(join(d, 'gallery.json'), ''), {}],
+    ['읽은 뒤 다른 작업이 목록을 바꿈', () => {}, { GALLERY_BEFORE_PUSH: 'printf " " >> "$GALLERY_DIR/gallery.json"' }]]) {
+    const dir = seed();
+    try {
+      prep(dir);
+      const before = readFileSync(join(dir, 'gallery.json'), 'utf8');
+      const r = sh({ GALLERY_DIR: dir, ...env }, 'remove', 'b');
+      assert.notEqual(r.status, 0, label + ': 실패해야 함');
+      const after = readFileSync(join(dir, 'gallery.json'), 'utf8');
+      if (!env.GALLERY_BEFORE_PUSH) assert.equal(after, before, label + ': 목록 그대로');
+      else assert.equal(after, before + ' ', label + ': 다른 작업의 변경만 남음');
+      assert.deepEqual(files(dir), ['a-1.jpg', 'a-1.mp4', 'b-1.jpg', 'b-1.mp4', 'backup.mp4', 'gallery.json', 'notes.txt'], label + ': 파일 그대로');
+      assert.ok(!existsSync(join(dir, '.lock')), label + ': 잠금 해제');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+  const r = sh({ SSH: 'false', GALLERY_DIR: '', DEPLOY_HOST: 'invalid.example' }, 'remove', 'b');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /서버 목록을 읽지 못했습니다/, 'SSH 실패는 반영 전에 멈춤');
 });
