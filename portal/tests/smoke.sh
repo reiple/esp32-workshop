@@ -35,7 +35,7 @@ check() { # 설명, 경로, 기대 상태, [헤더 정규식]
   echo "ok   $desc"
 }
 
-check '첫 화면'            /                               200 "content-security-policy: default-src 'self'"
+check '첫 화면'            /                               200 "content-security-policy: default-src 'self'.*style-src 'self';"
 check 'HTML 캐시 안 함'    /index.html                     200 'cache-control: no-cache'
 check 'HTML 보안 헤더'     /index.html                     200 'x-content-type-options: nosniff'
 check '앱 스크립트'        /assets/js/app.js               200 'content-type: application/javascript'
@@ -52,6 +52,8 @@ check '버전 파일'          /version.txt                    200 'cache-contro
 check '동기화 전 데이터'   /data/parts.json                204 'cache-control: no-cache'
 check '없는 경로'          /nope                           404 "content-security-policy"
 check '설정 파일 숨김'     /../etc/passwd                  404
+check '루트 숨김 파일'     /.env                           404
+check '에셋 숨김 파일'     /assets/.env                    404
 check '갤러리 목록 없음'   /media/gallery.json             204 'cache-control: no-cache'
 check '갤러리 영상'        /media/face-1-ab12cd34.mp4      200 'content-type: video/mp4'
 check '영상 오래 캐시'     /media/face-1-ab12cd34.mp4      200 'immutable'

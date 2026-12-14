@@ -6,7 +6,14 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const won = n => n.toLocaleString('ko-KR') + '원';
-  const ext = (url, label) => `<a class="ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span></a>`;
+  const safeHref = url => {
+    try { const u = new URL(url); return u.protocol === 'https:' && !u.username && !u.password ? url : ''; }
+    catch { return ''; }
+  };
+  const ext = (url, label) => {
+    const u = safeHref(url);
+    return u ? `<a class="ext" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span></a>` : '';
+  };
 
   const MENUS = [
     { id: 'home', name: '작업실', en: 'HOME', desc: '오늘의 퀘스트와 공방 현황' },
@@ -32,16 +39,22 @@
 
   /* ---------- 진행도 저장 (이 브라우저의 localStorage) ---------- */
   const STORE = 'esp32toy.progress.v1';
+  const isPlainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   let done = {}, canSave = true;
   try {
-    done = JSON.parse(localStorage.getItem(STORE) || 'null');
-    if (!done) {
+    const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
+    if (isPlainObj(saved)) {
+      done = saved;
+    } else {
       done = {};
       // 이전 단일 파일 버전(키 toy1, "퀘스트번호-단계") 기록을 옮겨 온다
       const old = JSON.parse(localStorage.getItem('toy1') || '{}');
-      for (const k in old) {
-        const [qi, si] = k.split('-').map(Number);
-        if (old[k] && T.quests[qi]) done[T.quests[qi].id + '-' + si] = true;
+      if (isPlainObj(old)) {
+        for (const k in old) {
+          if (!Object.hasOwn(old, k)) continue;
+          const [qi, si] = k.split('-').map(Number);
+          if (old[k] && T.quests[qi]) done[T.quests[qi].id + '-' + si] = true;
+        }
       }
     }
   } catch { done = {}; }
@@ -67,9 +80,9 @@
   /* ---------- 공통 조각 ---------- */
   const statusBadge = s => `<span class="badge c-${T.status[s].color}">${esc(T.status[s].label)}</span>`;
   const bar = (value, max, label) =>
-    `<div class="bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}"><span style="width:${max ? Math.round(value / max * 100) : 0}%"></span></div>`;
+    `<div class="bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}"><span data-width="${max ? Math.round(value / max * 100) : 0}%"></span></div>`;
   const pageHead = (m, lead) =>
-    `<header class="page-head"><p class="eyebrow">ESP32 TOY / ${esc(m.en)}</p><h1 tabindex="-1">${esc(m.name)}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</header>`;
+    `<header class="page-head"><p class="eyebrow">ESP32 TOY / ${esc(m.en)}</p><h1 tabindex="-1">${esc(m.name)}</h1>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}</header>`;
 
   /* ---------- 작업실 (홈) ---------- */
   function home() {
@@ -166,7 +179,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   const inv = { q: '', status: '', cat: '', quest: '' };
   function inventory(sub) {
     inv.q = ''; inv.cat = '';
-    inv.status = T.status[sub] ? sub : '';
+    inv.status = sub && Object.hasOwn(T.status, sub) ? sub : '';
     inv.quest = sub && sub.startsWith('q-') && T.quests.some(q => 'q-' + q.id === sub) ? sub.slice(2) : '';
     const statusChips = [['', '전체']].concat(Object.entries(T.status).map(([k, s]) => [k, s.label]));
     return pageHead(menu('inventory'), '보유한 부품, 배송을 기다리는 부품, 3D 출력을 요청한 케이스를 한곳에서 관리합니다.') + `
@@ -567,11 +580,12 @@ ${LESSONS.map((l, i) => `
     $$('canvas[data-scene]', root).forEach(c => P.scene(c, false));
     $$('canvas[data-portrait]', root).forEach(c => P.portrait(c, c.dataset.portrait, false));
     $$('canvas[data-printer]', root).forEach(c => P.printer(c));
+    $$('[data-width]', root).forEach(el => { el.style.width = el.dataset.width; });
   }
 
   function render() {
     const [route, sub] = location.hash.replace(/^#\/?/, '').split('/');
-    const id = PAGES[route] ? route : 'home';
+    const id = Object.hasOwn(PAGES, route) ? route : 'home';
     const m = MENUS.find(x => x.id === id);
     $$('#nav a').forEach(a => { if (a.dataset.route === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     $$('#nav .nav-group').forEach(g => g.classList.toggle('current', !!$('a[aria-current]', g)));

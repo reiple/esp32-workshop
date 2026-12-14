@@ -180,7 +180,7 @@
     canvas.width = 48; canvas.height = 48;
     const c = canvas.getContext('2d');
     c.clearRect(0, 0, 48, 48);
-    (PORTRAITS[id] || PORTRAITS.zoltas)(draw(c), blink);
+    (Object.hasOwn(PORTRAITS, id) ? PORTRAITS[id] : PORTRAITS.zoltas)(draw(c), blink);
   }
 
   /* 작업대의 3D 프린터 (24×24) */
@@ -196,10 +196,10 @@
   }
 
   window.Pixel = {
-    item: (canvas, cat) => sprite(canvas, ITEMS[cat] || ITEMS.board),
-    menu: (canvas, id) => sprite(canvas, MENU[id] || MENU.home),
+    item: (canvas, cat) => sprite(canvas, Object.hasOwn(ITEMS, cat) ? ITEMS[cat] : ITEMS.board),
+    menu: (canvas, id) => sprite(canvas, Object.hasOwn(MENU, id) ? MENU[id] : MENU.home),
     mascot, scene, portrait, printer,
-    hasItem: cat => cat in ITEMS,
-    hasMenu: id => id in MENU
+    hasItem: cat => Object.hasOwn(ITEMS, cat),
+    hasMenu: id => Object.hasOwn(MENU, id)
   };
 })();
