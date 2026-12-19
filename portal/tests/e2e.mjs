@@ -43,9 +43,9 @@ async function go(hash, reload = false) {
   if (reload) { await send('Page.navigate', { url: BASE + '/' + hash }); await sleep(300); await send('Page.reload', { ignoreCache: true }); await sleep(900); }
   else { await evaluate(`location.hash = ${JSON.stringify(hash)}`); await sleep(250); }
 }
-async function shot(name) {
+async function shot(name, captureBeyondViewport = true) {
   if (!SHOTS) return;
-  const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport });
   writeFileSync(join(SHOTS, name + '.png'), Buffer.from(data, 'base64'));
 }
 
@@ -231,6 +231,20 @@ try {
   })()`));
   await go('#robot', true);
   check('첫번째 로봇 직접 링크와 배선표', await evaluate(`document.querySelector('main h1').textContent === '첫번째 로봇' && document.querySelectorAll('main tbody tr').length === 7`));
+  await go('#robot/model');
+  check('3D 부품 사진 6장과 출처', await evaluate(`document.activeElement.id === 'robot-model' &&
+    document.querySelectorAll('#robot-model figure a[href^="https://"]').length >= 6 &&
+    [...document.querySelectorAll('#robot-model figure img')].filter(i => i.naturalWidth > 0).length === 6`));
+  await shot('robot-assembled', false);
+  await evaluate(`document.querySelector('#robot-model [data-explode]').click()`);
+  await shot('robot-exploded', false);
+  for (const mode of ['servo', 'bench', 'base']) {
+    await evaluate(`document.querySelector('#robot-model [data-mode="${mode}"]').click()`);
+    check('3D 구성 ' + mode, await evaluate(`document.querySelector('#robot-model [data-mode="${mode}"]').ariaPressed === 'true' &&
+      !!document.querySelector('.model-world .tex-servo') === ${mode === 'servo'} &&
+      !!document.querySelector('.model-world .tex-bread') === ${mode === 'bench'}`));
+    await shot('robot-' + mode, false);
+  }
   check('전체 스케치 복사', await evaluate(`(async () => {
     let copied;
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
@@ -318,6 +332,18 @@ try {
   check('320px 도전 과제 메뉴 이동과 가로 폭', await evaluate(`location.hash === '#robot' && document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sub-challenges').hidden`));
   await go('#robot/wire');
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
+  await go('#robot/model');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const touch = await evaluate(`(() => { const r = document.querySelector('.model-stage').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  const rotation = () => evaluate(`document.querySelector('.model-world').style.transform`);
+  const initial = await rotation();
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
+  await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...touch, x: touch.x + 65 }] });
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(200);
+  check('모바일 터치로 모델 회전', await rotation() !== initial);
+  await shot('mobile-robot-rotated', false);
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await stopG();
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 

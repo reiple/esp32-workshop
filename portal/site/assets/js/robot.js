@@ -92,7 +92,8 @@ void loop() {
     <h2>손끝으로 눈을 바꿔 보세요</h2>
     <p>기본 눈 → 웃는 눈 → 졸린 눈 → 기본 눈. 길게 눌러도 한 번만 바뀌고 손을 뗐다 다시 대면 다음 표정으로 넘어갑니다.</p></div>
   </div>
-  <div class="toc panel">${steps.map(([id, name], i) => `<a href="#robot/${id}">0${i+1} · ${name}</a>`).join('')}</div>
+  ${window.robotModel(ext)}
+  <div class="toc panel"><a href="#robot/model">3D · 조립 예상도</a>${steps.map(([id, name], i) => `<a href="#robot/${id}">0${i+1} · ${name}</a>`).join('')}</div>
   ${section(0, `
     <h3>공방 보유품</h3>
     <ul>
