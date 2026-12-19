@@ -99,7 +99,10 @@ try {
           ['oled-btn', 'Robiz'], ['oled-spi', 'NelisW'], ['amoled-s3', 'melastmohican'],
           ['bobo-case', 'PR-TECH'], ['wroom-case', 'Gagarin'], ['m5-cores3-se', 'navarrerock']
         ]);
-        const small = new Map([
+        const originals = new Map([
+          ['oled-spi', 'https://github.com/NelisW/myOpenHab/blob/f140112fcbc5798d7e2d19200d96bcd91318a98d/docs/808-GMS096A-OLED-SD1306.md'],
+          ['amoled-s3', 'https://github.com/melastmohican/rust-waveshare-esp32s3-touch-amoled164-examples/tree/a2b5f30798be9ff6b8d2b3da4febfa418571178d'],
+          ['m5-cores3-se', 'https://github.com/navarrerock/MeteoStation/blob/264c090d79b97caec62a4201ccfe0cd2bb9de217/images/2.jpg'],
           ['oled-btn', 'https://robiz.net/en-gb/lcd/096oledblue4button'],
           ['bobo-case', 'https://makerworld.com/en/models/2894614'],
           ['wroom-case', 'https://makerworld.com/en/models/1999565']
@@ -116,11 +119,11 @@ try {
           const detail = dialog.querySelector('img');
           const credit = dialog.querySelector('.photo-info');
           if (detail) await detail.decode();
-          if (small.has(id) && (!img || !detail || img.naturalWidth > 160 || img.offsetWidth > 160 ||
-              detail.offsetWidth > 160 || credit?.querySelector('a')?.href !== small.get(id))) failures.push('축소 사진 ' + id);
+          if (['oled-btn', 'bobo-case', 'wroom-case'].includes(id) &&
+              (!img || !detail || img.naturalWidth > 160 || img.offsetWidth > 160 || detail.offsetWidth > 160)) failures.push('축소 사진 ' + id);
           if ((photos.includes(id) || sources.has(id)) !== !!img ||
               (sources.has(id) && (img?.getAttribute('src') !== 'assets/parts/' + id + '.webp' ||
-                !credit?.textContent.includes(sources.get(id)) || !credit.querySelector('a[href^="https://"][rel~="noopener"]'))) ||
+                !credit?.textContent.includes(sources.get(id)) || credit.querySelector('a[rel~="noopener"]')?.href !== originals.get(id))) ||
               !dialog.open || dialog.scrollWidth > dialog.clientWidth || document.documentElement.scrollWidth > innerWidth ||
               (img ? !img.naturalWidth || !img.offsetWidth || !detail?.offsetWidth || img.src !== detail.src || new URL(img.src).origin !== location.origin :
                 !slot.textContent.includes('사진 미등록') || !dialog.textContent.includes('사진 미등록'))) failures.push(slot.dataset.itemId);
