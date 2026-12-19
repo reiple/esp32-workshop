@@ -42,7 +42,9 @@
       <p>구매품과 같은 계열의 대체 사진입니다. ESP32 사진은 Micro USB 30핀 보드이며 실제 USB-C DevKitC V4와 핀 수와 위치가 다릅니다. OLED와 센서도 판매 모델 일치는 미확인입니다.</p>
       <div class="model-photos">${sources.map(([key, name, author, url, license]) => `
         <figure><a href="assets/robot/${key}.jpg" target="_blank" rel="noopener"><img src="assets/robot/${key}.jpg" alt="${name} 사진 크게 보기"></a>
-        <figcaption>${name}<br>${ext(url, author)} · ${ext(licenses[license], license)}</figcaption></figure>`).join('')}</div>
+        <figcaption>${name}<br>${ext(url, author)} · ${license === 'MIT'
+          ? `<a href="${licenses.MIT}" target="_blank" rel="noopener">MIT</a>`
+          : ext(licenses[license], license)}</figcaption></figure>`).join('')}</div>
       <p>원본에서 부품을 잘라 원근과 크기를 보정했습니다. CC BY-SA 사진의 가공본도 같은 조건으로 제공합니다. OLED 눈은 화면 위에 얹은 예시입니다. 점퍼선은 사진을 참고해 경로를 그렸고 케이스, 받침, USB 플러그와 귀는 모형입니다.</p>
     </details>
   </section>`;
@@ -51,10 +53,16 @@
   const translate = (x, y, z) => `translate3d(${px(x)},${px(-y)},${px(z)})`;
   function build(mode, exploded) {
     const points = [];
-    const pieces = [];
+    const pieces = document.createDocumentFragment();
     const gap = exploded ? 1 : 0;
     function plane(w, h, transform, color, cls = '') {
-      pieces.push(`<i class="${cls}" style="width:${px(w)};height:${px(h)};background-color:${color};transform:${transform} translate(-50%,-50%)"></i>`);
+      const face = document.createElement('i');
+      face.className = cls;
+      face.style.width = px(w);
+      face.style.height = px(h);
+      face.style.backgroundColor = color;
+      face.style.transform = transform + ' translate(-50%,-50%)';
+      pieces.append(face);
     }
     function box(x, y, z, w, h, d, color, texture = '', top = false) {
       for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1])
@@ -130,7 +138,7 @@
       wire('#ac7052',[sx,7,-10],[sx+3,15,-24],[sx+3,15,-49]);
       wire('#ac7052',[sx+3,15,-24],[bx-5,by+1,bz-12]);
     }
-    return { html: pieces.join(''), points };
+    return { pieces, points };
   }
 
   window.mountRobotModel = root => {
@@ -149,7 +157,7 @@
     function update() {
       const scene = build(mode, exploded);
       points = scene.points;
-      world.innerHTML = scene.html;
+      world.replaceChildren(scene.pieces);
       root.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(mode === b.dataset.mode)));
       explode.setAttribute('aria-pressed', String(exploded));
       root.querySelector('.model-note').textContent = (exploded ? '분해 상태 · ' : '조립 상태 · ') + modes[mode][1];

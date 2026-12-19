@@ -232,6 +232,7 @@ try {
   await go('#robot', true);
   check('첫번째 로봇 직접 링크와 배선표', await evaluate(`document.querySelector('main h1').textContent === '첫번째 로봇' && document.querySelectorAll('main tbody tr').length === 7`));
   await go('#robot/model');
+  check('터치 센서와 점퍼선의 로컬 MIT 고지', await evaluate(`document.querySelectorAll('#robot-model a[href="assets/robot/touch-license.txt"]').length === 2`));
   check('3D 부품 사진 6장과 출처', await evaluate(`document.activeElement.id === 'robot-model' &&
     document.querySelectorAll('#robot-model figure a[href^="https://"]').length >= 6 &&
     [...document.querySelectorAll('#robot-model figure img')].filter(i => i.naturalWidth > 0).length === 6`));
