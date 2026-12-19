@@ -149,17 +149,32 @@ test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아
   const ext = (u, l) => `<a href="${esc(u)}">${esc(l)}</a>`;
 
   const htmlDefault = mctx.window.m5stackChallenge(esc, ext, T);
+  assert.equal(typeof mctx.window.mountM5Stack, 'function', 'm5stack.js에 mountM5Stack 함수 누락');
   for (const token of [
     'M5Stack CoreS3 SE', 'ESP32-S3', '16MB Flash', '8MB PSRAM', '320×240',
     'ES7210', 'AW88298', 'AXP2101', '배터리 하단 모듈 미포함',
     'AI 음성 비서 로봇', '데스크 포모도로 &amp; 레트로 사운드보드', '공방 음성 브리핑 단말',
     'assets/img/m5stack/voice-companion.gif',
     'assets/img/m5stack/pomodoro-soundboard.gif',
-    'assets/img/m5stack/workshop-briefing.gif'
+    'assets/img/m5stack/workshop-briefing.gif',
+    'assets/img/m5stack/voice-companion-still.png',
+    'assets/img/m5stack/pomodoro-soundboard-still.png',
+    'assets/img/m5stack/workshop-briefing-still.png',
+    'data-m5-toggle',
+    '애니메이션 정지'
   ]) {
     assert.ok(htmlDefault.includes(token), `M5Stack 도전 필수 내용 누락: ${token}`);
   }
+  assert.equal((htmlDefault.match(/class="m5-gif-toggle"/g) || []).length, 3, 'GIF 정지/재생 토글 버튼 3개 필요');
   assert.equal((htmlDefault.match(/class="m5-step-num"/g) || []).length, 12, '아이디어 3종 × 4단계 마일스톤 = 12단계');
+
+  // prefers-reduced-motion: reduce 환경에서는 초기 렌더부터 정적 PNG 포스터를 사용
+  const rctx = { window: { matchMedia: q => ({ matches: q === '(prefers-reduced-motion: reduce)' }) } };
+  vm.runInNewContext(src, rctx);
+  const htmlReduced = rctx.window.m5stackChallenge(esc, ext, T);
+  assert.equal((htmlReduced.match(/aria-pressed="true"/g) || []).length, 3, 'reduced-motion 초기 상태는 3종 모두 정지(aria-pressed=true)');
+  assert.equal((htmlReduced.match(/src="assets\/img\/m5stack\/[a-z-]+-still\.png"/g) || []).length, 3, 'reduced-motion 초기 src는 정적 PNG 3종');
+  assert.ok(htmlReduced.includes('애니메이션 재생'), 'reduced-motion 초기 버튼 라벨은 애니메이션 재생');
 
   const htmlShipping = mctx.window.m5stackChallenge(esc, ext, {
     ...T,
@@ -204,5 +219,16 @@ test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아
     }
     assert.ok(frames >= 20, `${name}: 다중 프레임 부족 (${frames})`);
     assert.ok(buf.length >= 20 * 1024 && buf.length <= 650 * 1024, `${name}: 파일 크기 범위 초과 (${buf.length} bytes)`);
+  }
+
+  // 정적 포스터 PNG 3종 바이너리 검사 (PNG 시그니처 + IHDR 480×360)
+  const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (const name of ['voice-companion-still.png', 'pomodoro-soundboard-still.png', 'workshop-briefing-still.png']) {
+    const buf = readFileSync(new URL('assets/img/m5stack/' + name, site));
+    assert.ok(buf.subarray(0, 8).equals(pngSig), `${name}: PNG 시그니처 아님`);
+    assert.equal(buf.subarray(12, 16).toString('ascii'), 'IHDR', `${name}: IHDR 청크 누락`);
+    assert.equal(buf.readUInt32BE(16), 480, `${name}: 가로 해상도 480 필요`);
+    assert.equal(buf.readUInt32BE(20), 360, `${name}: 세로 해상도 360 필요`);
+    assert.ok(buf.length >= 10 * 1024 && buf.length <= 300 * 1024, `${name}: 파일 크기 범위 초과 (${buf.length} bytes)`);
   }
 });

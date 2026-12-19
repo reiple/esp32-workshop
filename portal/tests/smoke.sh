@@ -47,6 +47,9 @@ check '스타일'             /assets/css/portal.css          200 'content-type:
 check 'GIF 1 (음성 비서)'  /assets/img/m5stack/voice-companion.gif     200 'content-type: image/gif'
 check 'GIF 2 (포모도로)'   /assets/img/m5stack/pomodoro-soundboard.gif 200 'content-type: image/gif'
 check 'GIF 3 (브리핑)'     /assets/img/m5stack/workshop-briefing.gif   200 'content-type: image/gif'
+check '정적 포스터 1 (음성 비서)' /assets/img/m5stack/voice-companion-still.png     200 'content-type: image/png'
+check '정적 포스터 2 (포모도로)'  /assets/img/m5stack/pomodoro-soundboard-still.png 200 'content-type: image/png'
+check '정적 포스터 3 (브리핑)'    /assets/img/m5stack/workshop-briefing-still.png   200 'content-type: image/png'
 check '본문 글꼴'          /assets/fonts/Galmuri11.woff2   200 'content-type: font/woff2'
 check '굵은 글꼴'          /assets/fonts/Galmuri11-Bold.woff2 200 'immutable'
 check '글꼴 라이선스'      /assets/fonts/OFL.txt           200

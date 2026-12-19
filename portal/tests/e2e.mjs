@@ -174,6 +174,8 @@ try {
     throw Object.assign(new Error('done'), { done: true });
   }
 
+  // 호스트 OS의 '애니메이션 끄기' 설정에 영향받지 않도록 기본 경로 테스트는 no-preference로 고정한다
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot', 'm5stack'];
   for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['mobile', 390, 844, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
@@ -251,13 +253,14 @@ try {
   await go('#inventory', true);
   await evaluate(`document.querySelector('[data-item-id="amoled-s3"]').click()`);
   await sleep(200);
-  const dlg = await evaluate(`({ open: document.querySelector('#item-dialog').open, text: document.querySelector('#item-dialog').textContent })`);
-  check('아이템 창 열림 (가격·도착 예정 표시)', dlg.open && dlg.text.includes('39,185원') && dlg.text.includes('12/18'));
+  const dlg = await evaluate(`({ open: document.querySelector('#item-dialog').open, text: document.querySelector('#item-dialog').textContent, hash: location.hash })`);
+  check('아이템 창 열림 (가격·도착 예정 표시·해시 반영)', dlg.open && dlg.text.includes('39,185원') && dlg.text.includes('12/18') && dlg.hash === '#inventory/item-amoled-s3', JSON.stringify(dlg));
   check('AMOLED 실물 사진과 원본·제조사 링크', await evaluate(`document.querySelector('#item-dialog img')?.naturalWidth > 0 &&
     ['github.com','www.waveshare.com'].every(host => [...document.querySelectorAll('#item-dialog .photo-info a')].some(a => a.hostname === host))`));
   await shot('desktop-item-dialog');
   await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
-  check('아이템 창 닫힘', await evaluate(`!document.querySelector('#item-dialog').open`));
+  await sleep(100);
+  check('아이템 창 닫힘 및 해시 #inventory 정규화', await evaluate(`!document.querySelector('#item-dialog').open && location.hash === '#inventory'`));
   await evaluate(`document.querySelector('[data-item-id="devkitc"]').click()`);
   check('구매처 링크는 새 탭 + noopener', await evaluate(`(() => { const a = document.querySelector('#item-dialog a.ext'); return a.target === '_blank' && a.rel.includes('noopener') && a.href.startsWith('https://'); })()`));
 
@@ -423,11 +426,12 @@ try {
     return copied?.includes('void setup()') && copied.includes('void loop()') && copied === document.querySelector('#robot-code pre code').textContent;
   })()`));
 
-  // M5Stack 도전 (#m5stack) 검증: 메뉴, GIF 3종 HTTP 200 / image/gif / 다중 프레임, 서브 앵커, 부품창고 연동
+  // M5Stack 도전 (#m5stack) 검증: 메뉴, GIF 3종 HTTP 200 / image/gif / 다중 프레임, 정지/재생 토글, reduced-motion, 서브 앵커, 부품창고 연동
   await go('#m5stack', true);
   const m5Info = await evaluate(`(async () => {
     const imgs = [...document.querySelectorAll('.m5-gif-screen img')];
     const gifChecks = [];
+    const stillChecks = [];
     for (const img of imgs) {
       await img.decode();
       const res = await fetch(img.src, { cache: 'no-store' });
@@ -456,28 +460,138 @@ try {
         hdr, frames,
         w: img.naturalWidth, h: img.naturalHeight
       });
+      const stillPath = img.dataset.still;
+      const sres = await fetch(stillPath, { cache: 'no-store' });
+      const sbuf = new Uint8Array(await sres.arrayBuffer());
+      stillChecks.push({
+        still: stillPath,
+        status: sres.status,
+        type: sres.headers.get('content-type') || '',
+        isPng: sbuf[0] === 0x89 && sbuf[1] === 0x50 && sbuf[2] === 0x4e && sbuf[3] === 0x47
+      });
     }
     return {
       h1: document.querySelector('main h1')?.textContent,
       eyebrow: document.querySelector('.page-head .eyebrow')?.textContent,
       ideas: document.querySelectorAll('.m5-idea').length,
       steps: document.querySelectorAll('.m5-steps li').length,
+      toggles: document.querySelectorAll('[data-m5-toggle]').length,
       boardPhotoOk: document.querySelector('.m5-board-photo img')?.naturalWidth > 0,
-      gifChecks
+      gifChecks,
+      stillChecks
     };
   })()`);
-  check('M5Stack 도전 페이지 헤더·아이디어 3종·4단계×3·참고 사진',
+  check('M5Stack 도전 페이지 헤더·아이디어 3종·4단계×3·토글 3개·참고 사진',
     m5Info.h1 === 'M5Stack 도전' && m5Info.eyebrow?.includes('CHALLENGE 02') &&
-    m5Info.ideas === 3 && m5Info.steps === 12 && m5Info.boardPhotoOk, JSON.stringify(m5Info));
+    m5Info.ideas === 3 && m5Info.steps === 12 && m5Info.toggles === 3 && m5Info.boardPhotoOk, JSON.stringify(m5Info));
   check('M5Stack GIF 3종 HTTP 200 · image/gif · GIF89a 다중 프레임(>=20)',
     m5Info.gifChecks.length === 3 &&
     m5Info.gifChecks.every(g => g.status === 200 && g.type.includes('image/gif') && g.hdr === 'GIF89a' && g.frames >= 20 && g.w === 480 && g.h === 360),
     JSON.stringify(m5Info.gifChecks));
+  check('M5Stack 정적 포스터 PNG 3종 HTTP 200 · image/png',
+    m5Info.stillChecks.length === 3 &&
+    m5Info.stillChecks.every(s => s.status === 200 && s.type.includes('image/png') && s.isPng),
+    JSON.stringify(m5Info.stillChecks));
+
+  // M5Stack GIF 정지/재생 토글 (마우스 클릭 + 키보드 Enter/Space)
+  const key = async (k, code, vk) => {
+    const text = k === 'Enter' ? '\r' : k === ' ' ? ' ' : undefined;
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, text });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
+    await sleep(150);
+  };
+  await evaluate(`document.querySelector('[data-m5-preview="voice"] [data-m5-toggle]').click()`);
+  await sleep(150);
+  const m5ClickPaused = await evaluate(`(async () => {
+    const wrap = document.querySelector('[data-m5-preview="voice"]');
+    const img = wrap.querySelector('img');
+    const btn = wrap.querySelector('[data-m5-toggle]');
+    await img.decode();
+    return {
+      pausedClass: wrap.classList.contains('is-paused'),
+      pressed: btn.getAttribute('aria-pressed'),
+      label: btn.textContent.trim(),
+      src: img.getAttribute('src'),
+      w: img.naturalWidth, h: img.naturalHeight
+    };
+  })()`);
+  check('M5Stack GIF 클릭으로 정지 → 정적 PNG 전환 및 aria-pressed="true"',
+    m5ClickPaused.pausedClass && m5ClickPaused.pressed === 'true' && m5ClickPaused.label.includes('애니메이션 재생') &&
+    m5ClickPaused.src === 'assets/img/m5stack/voice-companion-still.png' && m5ClickPaused.w === 480 && m5ClickPaused.h === 360,
+    JSON.stringify(m5ClickPaused));
+  // 데스크톱 정지 상태 스크린샷 (3종 모두 정지 상태로 찍기)
+  await evaluate(`document.querySelectorAll('[data-m5-toggle][aria-pressed="false"]').forEach(b => b.click())`);
+  await sleep(200);
+  await shot('desktop-m5stack-paused');
+  // 다시 재생으로 복귀
+  await evaluate(`document.querySelector('[data-m5-preview="voice"] [data-m5-toggle]').click()`);
+  await sleep(150);
+  const m5ClickPlay = await evaluate(`(() => {
+    const wrap = document.querySelector('[data-m5-preview="voice"]');
+    const img = wrap.querySelector('img');
+    const btn = wrap.querySelector('[data-m5-toggle]');
+    return { pausedClass: wrap.classList.contains('is-paused'), pressed: btn.getAttribute('aria-pressed'), label: btn.textContent.trim(), src: img.getAttribute('src') };
+  })()`);
+  check('M5Stack GIF 재클릭으로 재생 복귀',
+    !m5ClickPlay.pausedClass && m5ClickPlay.pressed === 'false' && m5ClickPlay.label.includes('애니메이션 정지') &&
+    m5ClickPlay.src === 'assets/img/m5stack/voice-companion.gif', JSON.stringify(m5ClickPlay));
+
+  // 키보드 Enter / Space 토글 (pomodoro 카드, 현재 paused 상태에서 Space → 재생, Enter → 정지)
+  await evaluate(`document.querySelector('[data-m5-preview="pomodoro"] [data-m5-toggle]').focus()`);
+  await key(' ', 'Space', 32);
+  const m5SpacePlay = await evaluate(`(() => {
+    const wrap = document.querySelector('[data-m5-preview="pomodoro"]');
+    return { pressed: wrap.querySelector('[data-m5-toggle]').getAttribute('aria-pressed'), src: wrap.querySelector('img').getAttribute('src') };
+  })()`);
+  await key('Enter', 'Enter', 13);
+  const m5EnterPause = await evaluate(`(() => {
+    const wrap = document.querySelector('[data-m5-preview="pomodoro"]');
+    return { pressed: wrap.querySelector('[data-m5-toggle]').getAttribute('aria-pressed'), src: wrap.querySelector('img').getAttribute('src') };
+  })()`);
+  check('M5Stack GIF 키보드 Space(재생) / Enter(정지) 토글',
+    m5SpacePlay.pressed === 'false' && m5SpacePlay.src === 'assets/img/m5stack/pomodoro-soundboard.gif' &&
+    m5EnterPause.pressed === 'true' && m5EnterPause.src === 'assets/img/m5stack/pomodoro-soundboard-still.png',
+    JSON.stringify({ m5SpacePlay, m5EnterPause }));
+
+  // prefers-reduced-motion: reduce 에뮬레이션 테스트
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await go('#m5stack', true);
+  const m5Reduced = await evaluate(`(async () => {
+    const items = [];
+    for (const wrap of document.querySelectorAll('[data-m5-preview]')) {
+      const img = wrap.querySelector('img');
+      const btn = wrap.querySelector('[data-m5-toggle]');
+      await img.decode();
+      items.push({
+        id: wrap.dataset.m5Preview,
+        paused: wrap.classList.contains('is-paused'),
+        pressed: btn.getAttribute('aria-pressed'),
+        label: btn.textContent.trim(),
+        state: wrap.querySelector('[data-m5-state]').textContent.trim(),
+        src: img.getAttribute('src'),
+        w: img.naturalWidth, h: img.naturalHeight
+      });
+    }
+    return items;
+  })()`);
+  check('prefers-reduced-motion: reduce 시 GIF 3종 모두 초기 정적 PNG 표시',
+    m5Reduced.length === 3 &&
+    m5Reduced.every(it => it.paused && it.pressed === 'true' && it.label.includes('애니메이션 재생') &&
+      it.state.includes('움직임 줄이기') && it.src.endsWith('-still.png') && it.w === 480 && it.h === 360),
+    JSON.stringify(m5Reduced));
+  // reduced-motion 상태에서도 수동 재생 버튼으로 개별 재생 가능 확인
+  await evaluate(`document.querySelector('[data-m5-preview="briefing"] [data-m5-toggle]').click()`);
+  await sleep(150);
+  check('prefers-reduced-motion 환경에서도 버튼 클릭으로 개별 재생 가능',
+    await evaluate(`document.querySelector('[data-m5-preview="briefing"] [data-m5-toggle]').getAttribute('aria-pressed') === 'false' && document.querySelector('[data-m5-preview="briefing"] img').getAttribute('src') === 'assets/img/m5stack/workshop-briefing.gif'`));
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await go('#m5stack', true);
+
   for (const sub of ['voice', 'pomodoro', 'briefing']) {
     await go('#m5stack/' + sub);
     check(`M5Stack 서브 앵커 #m5stack/${sub} 초점`, await evaluate(`document.activeElement?.id`) === 'm5stack-' + sub);
   }
-  // 부품창고(m5-cores3-se) 동기화 연동 확인 (shipping -> owned + 부품창고 상세 바로가기)
+  // 부품창고(m5-cores3-se) 동기화 연동 확인 (shipping -> owned + 부품창고 상세 바로가기 + 해시 유지/새로고침/정규화)
   const m5Part = { id: 'm5-cores3-se', name: 'M5Stack CoreS3 SE', spec: 'ESP32-S3 · 2.0인치 터치 · 듀얼 마이크', status: 'shipping', eta: '12/24', category: 'board', source: '알리익스프레스', quests: [] };
   let stopM5 = await serve({ syncedAt: new Date().toISOString(), parts: [base, m5Part] });
   await go('#m5stack', true);
@@ -485,9 +599,18 @@ try {
     await evaluate(`document.querySelector('[data-m5-part-status]')?.textContent === '배송 대기 · 12/24 도착 예정' && document.querySelector('[data-m5-inv-link]')?.getAttribute('href') === '#inventory/item-m5-cores3-se'`));
   await evaluate(`document.querySelector('[data-m5-inv-link]').click()`);
   await sleep(300);
-  check('M5Stack 부품창고 상세 바로가기 → 다이얼로그 열림',
-    await evaluate(`document.querySelector('#item-dialog')?.open && document.querySelector('#item-title')?.textContent === 'M5Stack CoreS3 SE'`));
+  check('M5Stack 부품창고 상세 바로가기 → 다이얼로그 열림 및 해시 유지',
+    await evaluate(`location.hash === '#inventory/item-m5-cores3-se' && document.querySelector('#item-dialog')?.open && document.querySelector('#item-title')?.textContent === 'M5Stack CoreS3 SE'`));
+  // 모달이 열린 상태에서 새로고침해도 동일 부품 모달이 다시 열리고 해시 유지
+  await send('Page.reload', { ignoreCache: true });
+  await sleep(900);
+  check('부품 상세 딥링크 새로고침 시 동일 모달 재오픈 및 해시 유지',
+    await evaluate(`location.hash === '#inventory/item-m5-cores3-se' && document.querySelector('#item-dialog')?.open && document.querySelector('#item-title')?.textContent === 'M5Stack CoreS3 SE'`));
+  // 모달 닫힘 시 해시를 #inventory 로 정규화
   await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
+  await sleep(100);
+  check('부품 상세 모달 닫힘 시 해시 #inventory 정규화',
+    await evaluate(`!document.querySelector('#item-dialog')?.open && location.hash === '#inventory'`));
   await stopM5();
   stopM5 = await serve({ syncedAt: new Date().toISOString(), parts: [base, { ...m5Part, status: 'owned', eta: undefined }] });
   await go('#m5stack', true);
@@ -516,7 +639,6 @@ try {
   await sleep(200);
   check('현재 페이지를 다시 고르면 메뉴 닫힘 · 초점 복귀', await evaluate(`document.querySelector('#sub-workshop').hidden && document.activeElement === document.querySelector('[aria-controls="sub-workshop"]')`) === true);
   // 키보드: 버튼에 초점을 두고 Enter 로 열기
-  const key = async (k, code, vk) => { await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, text: k === 'Enter' ? '\r' : undefined }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); await sleep(150); };
   await evaluate(`document.querySelector('[aria-controls="sub-journal"]').focus()`);
   await key('Enter', 'Enter', 13);
   check('Enter 로 하위 메뉴 열림 · 첫 항목 초점', await evaluate(`!document.querySelector('#sub-journal').hidden && document.activeElement === document.querySelector('#sub-journal a')`) === true);
@@ -559,6 +681,11 @@ try {
   await sleep(400);
   check('퀘스트 카드의 결과물 영상 링크로 해당 영상에 이동', await evaluate(`location.hash === '#gallery/face-1' && document.activeElement?.id === 'shot-face-1'`) === true);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await go('#m5stack', true);
+  await evaluate(`document.querySelectorAll('[data-m5-toggle][aria-pressed="false"]').forEach(b => b.click())`);
+  await sleep(200);
+  check('390px M5Stack 도전 정지 상태 가로 넘침 없음', await evaluate(`document.documentElement.scrollWidth <= innerWidth`));
+  await shot('mobile-m5stack-paused');
   await go('#gallery', true);
   check('모바일 갤러리 가로 넘침 없음', await evaluate(`document.documentElement.scrollWidth - window.innerWidth`) <= 0);
   await shot('mobile-gallery');
@@ -575,6 +702,10 @@ try {
   await go('#m5stack', true);
   check('320px M5Stack 도전 가로 넘침 없음', await evaluate(`document.querySelector('main h1')?.textContent === 'M5Stack 도전' && document.documentElement.scrollWidth <= innerWidth`));
   await shot('mobile-320-m5stack');
+  await evaluate(`document.querySelectorAll('[data-m5-toggle][aria-pressed="false"]').forEach(b => b.click())`);
+  await sleep(150);
+  check('320px M5Stack 도전 정지 상태 가로 넘침 없음', await evaluate(`document.documentElement.scrollWidth <= innerWidth`));
+  await shot('mobile-320-m5stack-paused');
   await go('#robot', true);
   await go('#robot/wire');
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
