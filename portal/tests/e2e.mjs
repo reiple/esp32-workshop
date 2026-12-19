@@ -88,6 +88,42 @@ try {
       slots.length === data.count && data.parts.length === data.count &&
       data.parts.every(p => slots.some(([id, name, status]) => id === p.id && name === p.name && status === labels[p.status])));
     check('Notion 동기화 표시', await evaluate(`document.querySelector('#inv-source').textContent.includes('Notion 동기화')`));
+    for (const width of [1280, 390, 320]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 600 });
+      await go('#inventory', true);
+      await shot(`inventory-${width}`);
+      const result = await evaluate(`(async () => {
+        const failures = [];
+        const photos = ['devkitc', 'oled-i2c', 'oled-i2c-2', 'breadboard', 'ttp223', 'beamsplitter'];
+        const icons = ['oled-btn', 'oled-spi', 'amoled-s3', 'bobo-case', 'wroom-case', 'm5-cores3-se'];
+        for (const slot of document.querySelectorAll('.slot')) {
+          const id = slot.dataset.itemId;
+          const img = slot.querySelector('img');
+          slot.click();
+          const dialog = document.querySelector('#item-dialog');
+          const detail = dialog.querySelector('img');
+          const icon = slot.querySelector('.photo-frame canvas');
+          if (detail) await detail.decode();
+          if (photos.includes(id) !== !!img || icons.includes(id) !== !!icon ||
+              !dialog.open || dialog.scrollWidth > dialog.clientWidth || document.documentElement.scrollWidth > innerWidth ||
+              (img ? !img.naturalWidth || !img.offsetWidth || !detail?.offsetWidth || img.src !== detail.src || new URL(img.src).origin !== location.origin :
+                icon ? !icon.offsetWidth || !slot.textContent.includes('상세에서 사진 보기') || !dialog.querySelector('.photo-info a[href^="https://"]') :
+                !slot.textContent.includes('사진 미등록') || !dialog.textContent.includes('사진 미등록'))) failures.push(slot.dataset.itemId);
+          dialog.close();
+        }
+        return failures;
+      })()`);
+      check(`[${width}] 전체 사진·대체 표시·상세와 화면 폭`, !result.length, result.join(', '));
+      for (const id of ['devkitc', 'beamsplitter', 'oled-btn']) {
+        await evaluate(`document.querySelector('[data-item-id="${id}"]')?.click()`);
+        await sleep(100);
+        await shot(`detail-${id}-${width}`, false);
+        await evaluate(`document.querySelector('#item-dialog').close()`);
+      }
+      await evaluate(`document.querySelector('.chip[data-status="owned"]').click()`);
+      check(`[${width}] 보유 필터`, await evaluate(`document.querySelectorAll('.slot').length`) === data.parts.filter(p => p.status === 'owned').length);
+      await shot(`filter-${width}`);
+    }
     await go('#robot', true);
     check('첫번째 로봇 배선표', await evaluate(`document.querySelectorAll('main tbody tr').length === 7`));
     await go('#robot/model');
@@ -105,6 +141,7 @@ try {
       chips: [...document.querySelectorAll('.chip')].map(c => c.textContent.replace(/\\s+/g, ' ').trim()) })`);
     check('동기화 데이터 12개 표시', s.slots === 12, String(s.slots));
     check('새 부품(점퍼선) 표시 · 잘못된 행 제외', s.jumper && !s.broken);
+    check('미등록 코드는 사진 없음 표시', await evaluate(`document.querySelector('[data-item-id="jumper-mf"]').textContent.includes('사진 미등록')`));
     check('상태 집계 반영 (보유 7 · 배송 대기 3)', s.chips.includes('보유 7') && s.chips.includes('배송 대기 3'), s.chips.join(','));
     check('푸터에 Notion 동기화 시각', /Notion 동기화 · \d{4}\.\d{2}\.\d{2} \d{2}:\d{2}/.test(s.foot), s.foot);
     check('부품창고에 갱신 주기 안내', s.source.includes('1시간마다 갱신'), s.source);
@@ -163,6 +200,23 @@ try {
 
   // 부품창고
   await go('#inventory', true);
+  for (const [id, author, license, change] of [
+    ['ttp223', 'Mike Causer', 'MIT', '원근 보정'],
+    ['beamsplitter', 'Geek3', 'CC BY-SA 4.0', 'WebP 변환']
+  ]) {
+    const ok = await evaluate(`(() => {
+      const slot = document.querySelector('[data-item-id="${id}"]');
+      slot.click();
+      const dialog = document.querySelector('#item-dialog');
+      const credit = dialog.querySelector('.photo-info');
+      for (const host of [slot, dialog]) host.querySelector('img').dispatchEvent(new Event('error'));
+      const fallback = [slot, dialog].every(host => host.textContent.includes('사진 불러오기 실패') && !host.querySelector('.photo-label, img'));
+      dialog.close();
+      return fallback && credit.isConnected && credit.querySelectorAll('a[href]').length === 2 &&
+        credit.textContent.includes('${author}') && credit.textContent.includes('${license}') && credit.textContent.includes('${change}');
+    })()`);
+    check(`${id} 사진 오류 시 대체 문구와 저작자·라이선스·가공 내역 유지`, ok);
+  }
   const count = () => evaluate(`document.querySelectorAll('#inv-grid .slot').length`);
   check('부품창고 전체 11개', await count() === 11);
   await evaluate(`(() => { const i = document.querySelector('#inv-q'); i.value = 'oled'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -181,6 +235,7 @@ try {
   await sleep(200);
   const dlg = await evaluate(`({ open: document.querySelector('#item-dialog').open, text: document.querySelector('#item-dialog').textContent })`);
   check('아이템 창 열림 (가격·도착 예정 표시)', dlg.open && dlg.text.includes('39,185원') && dlg.text.includes('12/18'));
+  check('미등록 사진은 원본 페이지로 안내', await evaluate(`document.querySelector('#item-dialog .photo-info a')?.hostname === 'www.waveshare.com'`));
   await shot('desktop-item-dialog');
   await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
   check('아이템 창 닫힘', await evaluate(`!document.querySelector('#item-dialog').open`));

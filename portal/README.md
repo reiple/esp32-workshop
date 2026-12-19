@@ -118,6 +118,27 @@ bash deploy/gallery.sh remove 2026-12-12-1
 
 > `tests/data.test.mjs`는 **내장** 부품 수량(보유 6 · 배송 대기 3 · 출력 요청 2)을 검사합니다. data.js의 부품을 바꾸면 그 기대값도 함께 바꾸세요. Notion 쪽 변경에는 영향이 없습니다.
 
+## 부품창고 사진
+
+`site/assets/js/app.js`의 `photos`는 부품 코드별로 검토한 사진과 출처를 연결합니다. Notion은 부품 정보만 동기화합니다. 사진을 추가할 때는 구매 모델과의 차이, 저작자, 원본 페이지, 사용 조건과 가공 내역을 함께 기록하세요. 판매처나 Notion의 임시 이미지 주소를 사진 경로로 쓰지 않습니다.
+
+| 코드 | 사진과 확인 범위 |
+|---|---|
+| devkitc | 공방 12/12 ‘표정 표시’ 포스터의 USB-C 보드. 세부 리비전 미확인 |
+| oled-i2c | 같은 포스터의 4핀 OLED. LINJIN 상표 미확인 |
+| oled-i2c-2 | 먼저 사용한 모듈을 참고용으로 공유. 추가분은 별도 품목 |
+| breadboard | 같은 포스터의 배선된 보드. 키트 일부만 표시 |
+| ttp223 | [Mike Causer](https://github.com/mcauser/micropython-ttp223/blob/master/docs/demo.jpg)의 빨간 1채널 모듈. H398 미확인. 기존 자르기·원근 보정본과 [MIT 고지](site/assets/robot/touch-license.txt) 재사용 |
+| beamsplitter | [Geek3의 편광 큐브](https://commons.wikimedia.org/wiki/File:Optical-beam-splitter_big.jpg). 외형 예시이며 50:50 규격을 나타내지 않음. 384px WebP로 축소, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 유지 |
+| oled-btn | Robiz 4버튼 예시. 칩 미확인 |
+| oled-spi | Kuongshun SPI 7핀 예시 |
+| amoled-s3 | Waveshare ESP32-S3-Touch-AMOLED-1.64 |
+| bobo-case | MakerWorld 2894614. C3 Super Mini용, DevKitC 호환 미확인 |
+| wroom-case | MakerWorld 1999565. 출력 색상 미정 |
+| m5-cores3-se | M5Stack CoreS3 SE 배터리 베이스 제외 모델 |
+
+마지막 여섯 항목은 사진 재게시 허가를 확인할 때까지 목록에 분류 아이콘을 쓰고 상세 창에서만 제품 페이지로 연결합니다. 공방 포스터는 서버에만 보관하며 한 파일을 CSS로 확대합니다. 갤러리에서 해당 파일이 교체·삭제되면 사진 미등록으로 표시합니다. 새 포스터를 확인하고 파일명과 확대 영역을 함께 갱신하세요.
+
 ## 테스트
 
 ```bash
