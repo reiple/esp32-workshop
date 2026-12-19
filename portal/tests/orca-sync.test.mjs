@@ -23,6 +23,25 @@ test('MCP rows → 공개 필드만 변환', () => {
   assert.doesNotMatch(JSON.stringify(out), /private/);
 });
 
+test('정상 행과 상태가 비어 있는 초안이 섞여도 부분 게시하지 않는다', () => {
+  const x = input();
+  x.rows.results.push({ ...x.rows.results[0], 코드: 'draft', 상태: '' });
+  x.index.results.push({ 코드: 'draft' });
+  assert.throws(() => prepare(x), /invalid or incomplete inventory/);
+});
+
+test('MCP가 생략한 선택 속성과 빈 텍스트는 허용한다', () => {
+  const x = input();
+  const row = x.rows.results[0];
+  delete row.퀘스트;
+  delete row['date:도착 예정:start'];
+  row.가격 = null;
+  row.링크 = '';
+  const [part] = prepare(x).parts;
+  assert.deepEqual(part.quests, []);
+  for (const field of ['price', 'url', 'etaDate']) assert.ok(!(field in part));
+});
+
 test('불완전한 조회, 경고, 잘못된 값은 게시하지 않는다', () => {
   for (const change of [
     x => x.source = 'other', x => x.rows.has_more = true, x => delete x.index.has_more,
