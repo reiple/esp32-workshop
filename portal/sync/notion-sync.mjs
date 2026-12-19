@@ -19,6 +19,21 @@ export const STATUS = { '보유': 'owned', '배송 대기': 'shipping', '출력 
 export const CATEGORY = { '개발보드': 'board', '디스플레이': 'display', '센서': 'sensor', '광학': 'optics', '프로토타이핑': 'proto', '케이스': 'case' };
 export const QUEST = { '투명 큐브 디스플레이': 'cube', 'OLED 표정 로봇': 'robot', 'AMOLED 대시보드': 'amoled' };
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
+const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+const LIMIT = { name: 120, spec: 240, note: 1000, source: 80, urlLabel: 80, url: 2048 };
+
+function isSafeHttpsUrl(raw) {
+  if (typeof raw !== 'string' || !raw || raw.length > LIMIT.url || /[\s\u0000-\u001f]/.test(raw)) return false;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && !u.username && !u.password;
+  } catch { return false; }
+}
+const clip = (s, max, warnings, label) => {
+  if (s.length <= max) return s;
+  warnings.push(`${label} 길이 초과(${s.length}자) → ${max}자로 자름`);
+  return s.slice(0, max);
+};
 
 /* ---------- Notion 속성 값 꺼내기 ---------- */
 const text = p => !p ? '' : (p.title || p.rich_text || []).map(t => t.plain_text ?? t.text?.content ?? '').join('').trim();
@@ -34,39 +49,40 @@ export function toPart(page) {
   const name = text(P['이름']);
   if (!name) return { error: '이름 없음' };
   const statusLabel = select(P['상태']), categoryLabel = select(P['분류']);
-  if (!STATUS[statusLabel]) return { error: `${name}: 상태 "${statusLabel || '비어 있음'}"는 보유/배송 대기/출력 요청 중 하나여야 함` };
-  if (!CATEGORY[categoryLabel]) return { error: `${name}: 분류 "${categoryLabel || '비어 있음'}"를 알 수 없음` };
+  if (!Object.hasOwn(STATUS, statusLabel)) return { error: `${name}: 상태 "${statusLabel || '비어 있음'}"는 보유/배송 대기/출력 요청 중 하나여야 함` };
+  if (!Object.hasOwn(CATEGORY, categoryLabel)) return { error: `${name}: 분류 "${categoryLabel || '비어 있음'}"를 알 수 없음` };
 
   const warnings = [];
+  const safeName = clip(name, LIMIT.name, warnings, name.slice(0, 20));
   const code = text(P['코드']);
   let id = code;
   if (!ID_RE.test(code)) {
     id = 'n-' + String(page.id || '').replace(/-/g, '').slice(-10);
-    if (code) warnings.push(`${name}: 코드 "${code}" 형식이 맞지 않아 ${id} 사용`);
+    if (code) warnings.push(`${safeName}: 코드 "${code}" 형식이 맞지 않아 ${id} 사용`);
   }
   const part = {
-    id, name,
-    spec: text(P['규격']),
+    id, name: safeName,
+    spec: clip(text(P['규격']), LIMIT.spec, warnings, `${safeName} 규격`),
     status: STATUS[statusLabel],
     category: CATEGORY[categoryLabel],
-    source: select(P['구매처']) || '미정',
+    source: clip(select(P['구매처']) || '미정', LIMIT.source, warnings, `${safeName} 구매처`),
     quests: []
   };
   for (const q of multi(P['퀘스트'])) {
-    if (QUEST[q]) part.quests.push(QUEST[q]); else warnings.push(`${name}: 알 수 없는 퀘스트 "${q}" 무시`);
+    if (Object.hasOwn(QUEST, q)) part.quests.push(QUEST[q]); else warnings.push(`${safeName}: 알 수 없는 퀘스트 "${q}" 무시`);
   }
-  const note = text(P['메모']); if (note) part.note = note;
+  const note = text(P['메모']); if (note) part.note = clip(note, LIMIT.note, warnings, `${safeName} 메모`);
   const link = url(P['링크']);
   if (link) {
-    if (/^https:\/\/[^\s]+$/.test(link)) part.url = link; else warnings.push(`${name}: 링크는 https 주소만 표시 (${link})`);
+    if (isSafeHttpsUrl(link)) part.url = link; else warnings.push(`${safeName}: 허용되지 않는 링크 무시 (자격증명 없는 https 주소만 허용)`);
   }
-  const linkLabel = text(P['링크 이름']); if (part.url && linkLabel) part.urlLabel = linkLabel;
+  const linkLabel = text(P['링크 이름']); if (part.url && linkLabel) part.urlLabel = clip(linkLabel, LIMIT.urlLabel, warnings, `${safeName} 링크 이름`);
   const eta = date(P['도착 예정']);
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(eta);
   if (m) { part.eta = `${+m[2]}/${+m[3]}`; part.etaDate = `${m[1]}-${m[2]}-${m[3]}`; }
   const price = num(P['가격']);
   if (price !== null) {
-    if (Number.isInteger(price) && price > 0) part.price = price; else warnings.push(`${name}: 가격 ${price} 무시 (양의 정수만)`);
+    if (Number.isInteger(price) && price > 0) part.price = price; else warnings.push(`${safeName}: 가격 ${price} 무시 (양의 정수만)`);
   }
   const order = num(P['순서']);
   return { part, order: order ?? Number.MAX_SAFE_INTEGER, warnings };
@@ -127,6 +143,7 @@ async function notion(path, body, cfg) {
 }
 
 export async function fetchAllPages(cfg) {
+  if (!UUID_RE.test(cfg.dataSourceId)) throw new Error('NOTION_DATA_SOURCE_ID 형식이 올바르지 않음');
   const pages = [];
   let cursor;
   for (let i = 0; i < 20; i++) {  // 100개 × 20 = 2000개까지
@@ -170,9 +187,10 @@ export async function syncOnce(cfg) {
   const why = suspicious(result, await previousCount(file));
   if (why) throw new Error(`${why} → 기존 parts.json 유지 (${warnings.slice(0, 3).join(' / ')})`);
   await mkdir(cfg.outDir, { recursive: true });
-  const out = { version: 1, source: 'notion', syncedAt: new Date().toISOString(), count: parts.length, skipped, warnings, parts };
+  // warnings 는 건너뛴 행 이름·비공개 링크 등이 들어갈 수 있어 공개 parts.json 에 쓰지 않고 로그로만 남긴다
+  const out = { version: 1, source: 'notion', syncedAt: new Date().toISOString(), count: parts.length, skipped, parts };
   await writeJsonAtomic(file, out);
-  return out;
+  return { ...out, warnings };
 }
 
 export function config(env = process.env) {

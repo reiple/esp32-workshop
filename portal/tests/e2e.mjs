@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 // --synced: 동기화된 data/parts.json(가짜 Notion 데이터)이 화면에 반영되는지만 확인한다 (tests/sync-smoke.sh 에서 사용)
 const SYNCED = process.argv.includes('--synced');
@@ -15,15 +15,20 @@ const SHOTS = args[1] || '';
 const CANDIDATES = [process.env.CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/mnt/c/Program Files/Google/Chrome/Application/chrome.exe',
+  '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
 const CHROME = CANDIDATES.find(p => existsSync(p));
 if (!CHROME) { console.error('Chrome/Edge 를 찾지 못했습니다 (CHROME 환경 변수로 지정)'); process.exit(2); }
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const profile = mkdtempSync(join(tmpdir(), 'esp32toy-e2e-'));
+const isWslWinChrome = process.platform === 'linux' && CHROME.endsWith('.exe');
+const profileBase = isWslWinChrome && existsSync('/mnt/c/Windows/Temp') ? '/mnt/c/Windows/Temp' : tmpdir();
+const profile = mkdtempSync(join(profileBase, 'esp32toy-e2e-'));
+const chromeProfile = isWslWinChrome && profile.startsWith('/mnt/c/') ? 'C:/' + profile.slice(7) : profile;
 const port = 9300 + Math.floor(Math.random() * 500);
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-  `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  `--remote-debugging-port=${port}`, `--user-data-dir=${chromeProfile}`, 'about:blank'], { stdio: 'ignore' });
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws, seq = 0;
@@ -377,6 +382,12 @@ try {
   await go('#pinout', true);
   check('배선도: 사용 핀 표시 (I2C 2 · SPI 5 · 터치 1)', await evaluate(`document.querySelectorAll('.pin .pin-use').length`) === 8);
   check('배선도: 플래시 핀 6개 금지 표시', await evaluate(`document.querySelectorAll('.pin.f-danger').length`) === 6);
+
+  // 프로토타입 이름 해시 접근 방어
+  await go('#toString');
+  check('해시 #toString 은 홈으로 안전하게 폴백', await evaluate(`document.querySelector('main')?.dataset.page === 'home' && document.querySelector('main h1')?.textContent === '도트 공방'`));
+  await go('#inventory/toString');
+  check('해시 #inventory/toString 은 전체 부품으로 폴백', await evaluate(`document.querySelectorAll('#inv-grid .slot').length === 11 && location.hash === '#inventory'`));
 
   check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) {

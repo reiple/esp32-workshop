@@ -8,28 +8,34 @@
 (function () {
   const ID_RE = /^[a-z0-9][a-z0-9-]{0,40}(?:-[0-9]{1,4})?$/;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const MAX = { parts: 2000, name: 120, spec: 240, note: 1000, source: 80, urlLabel: 80, eta: 40, url: 2048 };
   const isStr = v => typeof v === 'string';
   const oneOf = (v, table) => isStr(v) && Object.hasOwn(table, v);
 
   function clean(p, T) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
-    if (!isStr(p.id) || !ID_RE.test(p.id) || !isStr(p.name) || !p.name.trim() || !isStr(p.spec)) return null;
+    if (!isStr(p.id) || !ID_RE.test(p.id) || !isStr(p.name) || !p.name.trim() || p.name.length > MAX.name || !isStr(p.spec) || p.spec.length > MAX.spec) return null;
     if (!oneOf(p.status, T.status) || !oneOf(p.category, T.categories) || !Array.isArray(p.quests)) return null;
     const questIds = new Set(T.quests.map(q => q.id));
     const out = {
       id: p.id, name: p.name, spec: p.spec, status: p.status, category: p.category,
       quests: p.quests.filter(q => isStr(q) && questIds.has(q))
     };
-    for (const k of ['note', 'source', 'urlLabel', 'eta']) if (isStr(p[k]) && p[k]) out[k] = p[k];
+    for (const k of ['note', 'source', 'urlLabel', 'eta']) if (isStr(p[k]) && p[k]) out[k] = p[k].slice(0, MAX[k]);
     if (isStr(p.etaDate) && DATE_RE.test(p.etaDate)) out.etaDate = p.etaDate;
     if (Number.isInteger(p.price) && p.price > 0) out.price = p.price;
-    try { if (isStr(p.url) && new URL(p.url).protocol === 'https:') out.url = p.url; } catch { /* 잘못된 주소는 버린다 */ }
+    try {
+      if (isStr(p.url) && p.url.length <= MAX.url && !/[\s\u0000-\u001f]/.test(p.url)) {
+        const u = new URL(p.url);
+        if (u.protocol === 'https:' && !u.username && !u.password) out.url = p.url;
+      }
+    } catch { /* 잘못된 주소는 버린다 */ }
     return out;
   }
 
   /* 목록 전체를 검사한다. 하나라도 틀리거나 id 가 겹치면 null */
   function cleanAll(list, T) {
-    if (!Array.isArray(list) || !list.length) return null;
+    if (!Array.isArray(list) || !list.length || list.length > MAX.parts) return null;
     const parts = list.map(p => clean(p, T));
     if (parts.includes(null) || new Set(parts.map(p => p.id)).size !== parts.length) return null;
     return parts;

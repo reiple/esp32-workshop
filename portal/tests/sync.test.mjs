@@ -44,6 +44,10 @@ test('잘못된 값은 경고와 함께 안전하게 처리한다', () => {
   assert.equal(r1.part.price, undefined);
   assert.match(r1.part.id, /^n-[0-9a-f]{10}$/, '형식이 틀린 코드는 페이지 ID 로 대체');
   assert.equal(r1.warnings.length, 4);
+  const rCred = toPart(clone(P => { P['링크'].url = 'https://user:supersecret@example.com/item'; }));
+  assert.equal(rCred.part.url, undefined, '자격증명 포함 URL은 버림');
+  assert.ok(rCred.warnings.every(w => !w.includes('supersecret')), '경고 로그에 자격증명 URL 원문을 남기지 않음');
+  assert.ok(toPart(clone(P => { P['상태'].select = { name: 'toString' }; })).error, '상속 프로퍼티 상태 거부');
   assert.ok(toPart(clone(P => { P['분류'].select = { name: '모르는 분류' }; })).error);
   assert.ok(toPart(clone(P => { P['이름'].title = []; })).error);
   const dup = transform([base, structuredClone(base)]);
@@ -67,6 +71,8 @@ test('가짜 Notion API 로 전체 동기화: 페이지 나눔, 헤더, 원자�
   const out = JSON.parse(readFileSync(file, 'utf8'));
   assert.equal(out.source, 'notion');
   assert.equal(out.parts.length, 12);
+  assert.equal(out.warnings, undefined, '공개 parts.json 에는 warnings(건너뛴 행 이름·비공개 링크 등)를 쓰지 않음');
+  assert.ok(r.warnings.length >= 1, '반환값에는 컨테이너 로그용 warnings 를 유지');
   assert.ok(!existsSync(file + '.tmp'), '임시 파일이 남지 않음');
 }));
 
@@ -169,5 +175,15 @@ test('계약: 선택 필드가 틀리면 그 필드만 버린다', () => {
   assert.deepEqual(plain(PartGuard.clean(p, TOYDATA)), { id: 'x', name: '부품', spec: '', status: 'owned', category: 'case', quests: ['robot'], note: '<b>메모</b>' });
   for (const price of ['39000', -1, 0, NaN, Infinity]) assert.equal(PartGuard.clean({ ...p, price }, TOYDATA).price, undefined, String(price));
   assert.equal(PartGuard.clean({ ...p, url: 'http://example.com' }, TOYDATA).url, undefined);
+  assert.equal(PartGuard.clean({ ...p, url: 'https://user:pass@example.com/a' }, TOYDATA).url, undefined);
   assert.equal(PartGuard.clean({ ...p, url: 'https://example.com/a' }, TOYDATA).url, 'https://example.com/a');
+  assert.equal(PartGuard.clean({ ...p, name: 'x'.repeat(121) }, TOYDATA), null, '이름 길이 상한 초과 거부');
+  assert.equal(PartGuard.clean({ ...p, note: 'a'.repeat(1500) }, TOYDATA).note.length, 1000, '메모 길이 상한 절삭');
+});
+
+test('보안: 잘못된 NOTION_DATA_SOURCE_ID 는 API 호출 전에 거부한다', async () => {
+  await withMock('ok', async ({ cfg, calls }) => {
+    await assert.rejects(syncOnce({ ...cfg, dataSourceId: '../other' }), /NOTION_DATA_SOURCE_ID/);
+    assert.equal(calls.length, 0);
+  });
 });

@@ -14,7 +14,11 @@ cd "$(dirname "$0")/.."
 
 HOST=${DEPLOY_HOST:-personal-server}
 # SSH 를 따로 주지 않으면 Windows OpenSSH(ssh-agent 에 키가 있음), 없으면 ssh
-if [ -z "${SSH:-}" ]; then SSH=/c/Windows/System32/OpenSSH/ssh.exe; [ -x "$SSH" ] || SSH=ssh; fi
+if [ -z "${SSH:-}" ]; then
+  if [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then SSH=/c/Windows/System32/OpenSSH/ssh.exe
+  elif [ -x /mnt/c/Windows/System32/OpenSSH/ssh.exe ]; then SSH=/mnt/c/Windows/System32/OpenSSH/ssh.exe
+  else SSH=ssh; fi
+fi
 URL=${PUBLIC_URL:-https://esp32.reiden.net}
 FFMPEG_IMAGE=esp32-toy-ffmpeg:1
 log() { printf '[gallery] %s\n' "$*"; }
@@ -58,9 +62,10 @@ remote() { # remote <스크립트> <인자...> : 서버(또는 GALLERY_DIR)에�
   local script=$1; shift
   if [ -n "${GALLERY_DIR:-}" ]; then mkdir -p "$GALLERY_DIR"; bash -c "$script" _ "$GALLERY_DIR" "$@"
   else
-    # 표준 입력은 tar 가 쓰므로 스크립트는 base64 로 명령줄에 싣는다 (인자는 해시뿐이라 따옴표가 필요 없다)
-    local b64; b64=$(printf %s "$script" | base64 | tr -d '\n')
-    "$SSH" -o BatchMode=yes "$HOST" "mkdir -p ~/esp32-toy/media && chmod 755 ~/esp32-toy/media && bash -c \"\$(echo $b64 | base64 -d)\" _ ~/esp32-toy/media $*"
+    # 표준 입력은 tar 가 쓰므로 스크립트는 base64 로 명령줄에 싣는다 (추가 인자는 POSIX 단일 따옴표 이스케이프)
+    local b64 args="" a; b64=$(printf %s "$script" | base64 | tr -d '\n')
+    for a in "$@"; do args+=" '${a//\'/\'\\\'\'}'"; done
+    "$SSH" -o BatchMode=yes "$HOST" "mkdir -p ~/esp32-toy/media && chmod 755 ~/esp32-toy/media && bash -c \"\$(echo $b64 | base64 -d)\" _ ~/esp32-toy/media$args"
   fi
 }
 BASE= SRC=  # 읽을 때의 서버 목록 해시(없으면 none)와 그 내용 파일(없으면 -)
@@ -76,7 +81,7 @@ fetch_json() {
 }
 json_edit() { mkdir -p "$WORK/up"; node deploy/gallery-json.mjs "$SRC" "$WORK/up" "$@"; }
 push_dir() {
-  [ -z "${GALLERY_BEFORE_PUSH:-}" ] || eval "$GALLERY_BEFORE_PUSH"   # 시험용: 읽기와 반영 사이에 끼어들기
+  if [ -n "${GALLERY_DIR:-}" ] && [ -n "${GALLERY_BEFORE_PUSH:-}" ]; then eval "$GALLERY_BEFORE_PUSH"; fi   # 로컬 시험 전용: 읽기와 반영 사이에 끼어들기
   tar cf - -C "$WORK/up" . | remote "$APPLY_SCRIPT" "$BASE" || die "서버에 반영하지 못했습니다 (위 메시지 참고)"
 }
 verify() {
@@ -126,11 +131,13 @@ case "$cmd" in
       printf 'FROM alpine:3.22\nRUN apk add --no-cache ffmpeg\nUSER 1000\nWORKDIR /out\n' | docker build -q -t "$FFMPEG_IMAGE" - >/dev/null
     fi
     log "변환: $(basename "$FILE") ($(du -h "$FILE" | cut -f1))"
+    chmod 700 "$WORK"
     mkdir -p "$WORK/up" "$WORK/conv"; chmod 777 "$WORK/conv"
-    IN_DIR=$(winpath "$(cd "$(dirname "$FILE")" && pwd)"); IN_NAME=$(basename "$FILE"); OUT_DIR=$(winpath "$WORK/conv")
-    ff() { docker run --rm --network none -v "$IN_DIR:/in:ro" -v "$OUT_DIR:/out" "$FFMPEG_IMAGE" "$@"; }
+    REAL_FILE=$(readlink -f "$FILE" 2>/dev/null || { printf '%s/%s' "$(cd "$(dirname "$FILE")" && pwd)" "$(basename "$FILE")"; })
+    IN_FILE=$(winpath "$REAL_FILE"); OUT_DIR=$(winpath "$WORK/conv")
+    ff() { docker run --rm --network none --read-only --tmpfs /tmp:size=32m --cap-drop ALL --security-opt no-new-privileges:true --memory 2g --cpus 2 -v "$IN_FILE:/in/input:ro" -v "$OUT_DIR:/out" "$FFMPEG_IMAGE" "$@"; }
     # 긴 변 최대 1280px, H.264 + AAC, 메타데이터(촬영 위치 등) 제거, 웹 재생용 faststart
-    ff ffmpeg -hide_banner -loglevel error -y -i "/in/$IN_NAME" -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_chapters -1 \
+    ff ffmpeg -hide_banner -loglevel error -y -i /in/input -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_chapters -1 \
       -vf "scale='if(gte(iw,ih),min(1280,iw),-2)':'if(gte(iw,ih),-2,min(1280,ih))',fps=30" \
       -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -profile:v high -c:a aac -b:a 96k -ac 2 \
       -movflags +faststart /out/video.mp4

@@ -99,16 +99,20 @@ test('초상화를 실제로 그린다: 인물마다 고유 그림, 깜빡임은
     const key = open.calls.join('|'); assert.ok(!seen.has(key), `${p.id} 초상화가 다른 인물과 같음`); seen.add(key);
   }
   assert.deepEqual(draw('없는-인물', false).calls, draw(T.people[0].portrait, false).calls, '없는 id 는 기본 초상화로');
+  assert.equal(px.window.Pixel.hasItem('toString'), false, '상속 프로퍼티를 아이템으로 오인하지 않음');
+  assert.equal(px.window.Pixel.hasMenu('constructor'), false, '상속 프로퍼티를 메뉴로 오인하지 않음');
 });
 
 test('외부 링크는 모두 https다', () => {
   for (const g of T.links) for (const [, u] of g.items) assert.match(u, /^https:\/\//);
 });
 
-test('index.html에 인라인 스크립트와 인라인 이벤트 핸들러가 없다 (CSP script-src self)', () => {
+test('index.html과 app.js에 인라인 스크립트·이벤트 핸들러·인라인 style 속성이 없다 (CSP self)', () => {
   const html = read('index.html');
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, '인라인 <script> 발견');
   assert.doesNotMatch(html, /\son[a-z]+=/i, '인라인 이벤트 핸들러 발견');
+  assert.doesNotMatch(html, /\sstyle=/i, '인라인 style 속성 발견');
   const app = read('assets/js/app.js');
   assert.doesNotMatch(app, /\son(click|change|input)=/, 'app.js가 인라인 핸들러를 만든다');
+  assert.doesNotMatch(app, /\sstyle=/, 'app.js가 인라인 style 속성을 만든다');
 });

@@ -16,11 +16,14 @@ cd "$(dirname "$0")/.."
 
 SSH_HOST="${SSH_HOST:-personal-server}"
 if [[ -z "${SSH:-}" ]]; then
-  if [[ -x /c/Windows/System32/OpenSSH/ssh.exe ]]; then SSH=/c/Windows/System32/OpenSSH/ssh.exe; else SSH=ssh; fi
+  if [[ -x /c/Windows/System32/OpenSSH/ssh.exe ]]; then SSH=/c/Windows/System32/OpenSSH/ssh.exe
+  elif [[ -x /mnt/c/Windows/System32/OpenSSH/ssh.exe ]]; then SSH=/mnt/c/Windows/System32/OpenSSH/ssh.exe
+  else SSH=ssh; fi
 fi
 PUBLIC_URL="${PUBLIC_URL:-https://esp32.reiden.net}"
 TAG="${IMAGE_TAG:-$(date +%Y%m%d-%H%M%S)}"
-[[ "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || { echo "IMAGE_TAG 형식이 올바르지 않습니다: $TAG" >&2; exit 1; }
+valid_tag() { [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; }
+valid_tag "$TAG" || { echo "IMAGE_TAG 형식이 올바르지 않습니다: $TAG" >&2; exit 1; }
 IMAGE="esp32-toy-web:${TAG}"
 SYNC_IMAGE="esp32-toy-sync:${TAG}"
 remote() { "$SSH" -o BatchMode=yes "$SSH_HOST" "$@"; }
@@ -57,6 +60,7 @@ echo "[6/7] 서버에서 컨테이너 올리기"
 # up <태그>            : 새 compose 를 쓰고(직전 것은 compose.yml.prev 로 보관) 올린다
 # up <태그> rollback   : compose.yml.prev 로 되돌려 올린다 (직전 배포의 서비스 구성 그대로)
 up() {
+  valid_tag "$1" || { echo "잘못된 IMAGE_TAG 형식: $1" >&2; return 1; }
   { printf 'set -e\nmkdir -p ~/esp32-toy/media && chmod 755 ~/esp32-toy/media && cd ~/esp32-toy\n'
     printf 'echo "PREV=$(sed -n "s/^IMAGE_TAG=//p" .env 2>/dev/null || true)"\n'
     if [[ "${2:-}" == rollback ]]; then
@@ -66,8 +70,8 @@ up() {
       printf "cat > compose.yml <<'__COMPOSE__'\n"; cat deploy/compose.yml; printf '__COMPOSE__\n'
     fi
     printf "cat > set-notion-token.sh <<'__TOKEN_SH__'\n"; cat deploy/server/set-notion-token.sh; printf '__TOKEN_SH__\nchmod 700 set-notion-token.sh\n'
-    # .env 의 다른 값(NOTION_TOKEN 등)은 그대로 두고 IMAGE_TAG 만 바꾼다
-    printf "touch .env; grep -v '^IMAGE_TAG=' .env > .env.tmp || true; printf 'IMAGE_TAG=%%s\\\\n' '%s' >> .env.tmp; mv .env.tmp .env; chmod 600 .env\n" "$1"
+    # .env 의 다른 값(NOTION_TOKEN 등)은 그대로 두고 IMAGE_TAG 만 바꾼다 (umask 077 + 기존 임시파일 제거로 .env.tmp 가 일시적으로도 타 사용자에게 열리지 않게)
+    printf "( umask 077; rm -f .env.tmp; touch .env; grep -v '^IMAGE_TAG=' .env > .env.tmp || true; printf 'IMAGE_TAG=%%s\\\\n' '%s' >> .env.tmp; mv .env.tmp .env; chmod 600 .env )\n" "$1"
     printf 'docker compose up -d --remove-orphans --wait --wait-timeout 60 </dev/null\n'
     printf "docker compose ps --format '      {{.Name}} {{.Image}} {{.Status}}' </dev/null\n"
   } | remote 'bash -s'
@@ -75,7 +79,11 @@ up() {
 # PREV 는 compose up 전에 출력되므로 up 이 실패해도 읽을 수 있다
 up_ok=1
 out=$(up "$TAG") || up_ok=0
-PREV=$(sed -n 's/^PREV=//p' <<<"$out")
+PREV=$(sed -n 's/^PREV=//p' <<<"$out" | head -n 1 | tr -d '\r')
+if [[ -n "$PREV" ]] && ! valid_tag "$PREV"; then
+  echo "      경고: 서버 .env 의 직전 태그 형식이 올바르지 않아 무시합니다" >&2
+  PREV=""
+fi
 grep -v '^PREV=' <<<"$out" || true
 echo "      직전 태그: ${PREV:-없음}"
 
