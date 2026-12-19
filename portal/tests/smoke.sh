@@ -39,10 +39,14 @@ check '첫 화면'            /                               200 "content-secur
 check 'HTML 캐시 안 함'    /index.html                     200 'cache-control: no-cache'
 check 'HTML 보안 헤더'     /index.html                     200 'x-content-type-options: nosniff'
 check '앱 스크립트'        /assets/js/app.js               200 'content-type: application/javascript'
+check 'M5Stack 스크립트'   /assets/js/m5stack.js           200 'content-type: application/javascript'
 check '스크립트 gzip'      /assets/js/app.js               200 'content-encoding: gzip'
 check '데이터'             /assets/js/data.js              200 'cache-control: public, max-age=3600'
 check '도트 그림'          /assets/js/pixel.js             200
 check '스타일'             /assets/css/portal.css          200 'content-type: text/css'
+check 'GIF 1 (음성 비서)'  /assets/img/m5stack/voice-companion.gif     200 'content-type: image/gif'
+check 'GIF 2 (포모도로)'   /assets/img/m5stack/pomodoro-soundboard.gif 200 'content-type: image/gif'
+check 'GIF 3 (브리핑)'     /assets/img/m5stack/workshop-briefing.gif   200 'content-type: image/gif'
 check '본문 글꼴'          /assets/fonts/Galmuri11.woff2   200 'content-type: font/woff2'
 check '굵은 글꼴'          /assets/fonts/Galmuri11-Bold.woff2 200 'immutable'
 check '글꼴 라이선스'      /assets/fonts/OFL.txt           200
@@ -70,7 +74,7 @@ server=$(curl -sS -D - -o /dev/null "$BASE/" | grep -i '^server:' | tr -d '\r')
 if [[ "$server" =~ [0-9] ]]; then echo "FAIL 서버 버전 노출: $server"; fail=1; else echo "ok   서버 버전 숨김 ($server)"; fi
 
 body=$(curl -sS "$BASE/")
-for f in assets/js/data.js assets/js/pixel.js assets/js/guard.js assets/js/robot-model.js assets/js/robot-wiring.js assets/js/robot.js assets/js/app.js assets/css/portal.css; do
+for f in assets/js/data.js assets/js/pixel.js assets/js/guard.js assets/js/robot-model.js assets/js/robot-wiring.js assets/js/robot.js assets/js/m5stack.js assets/js/app.js assets/css/portal.css; do
   grep -q "$f" <<<"$body" || { echo "FAIL index.html이 $f 를 불러오지 않음"; fail=1; }
 done
 

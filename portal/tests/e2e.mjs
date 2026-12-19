@@ -174,7 +174,7 @@ try {
     throw Object.assign(new Error('done'), { done: true });
   }
 
-  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot'];
+  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot', 'm5stack'];
   for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['mobile', 390, 844, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
     await go('#home', true);
@@ -319,8 +319,13 @@ try {
   const navTop = await evaluate(`[...document.querySelectorAll('#nav .nav-top > li > .top-link')].map(e => e.textContent.replace('▾', '').trim())`);
   check('상단 메뉴 5개', navTop.join(',') === '작업실,공방 일지,도전 과제,주요 인물,갤러리', navTop.join(','));
   const subs = await evaluate(`[...document.querySelectorAll('#nav .sub')].map(u => [...u.querySelectorAll('a')].map(a => a.dataset.route).join(','))`);
-  check('작업실 하위: 홈·부품창고·배선도·개발일지·자료실 / 공방 일지 하위: 퀘스트·수련장·월드맵',
-    subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot', subs.join(' | '));
+  check('작업실 하위: 홈·부품창고·배선도·개발일지·자료실 / 공방 일지 하위: 퀘스트·수련장·월드맵 / 도전 과제 하위: 첫번째 로봇·M5Stack 도전',
+    subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot,m5stack', subs.join(' | '));
+  check('홈 공방 메뉴에 M5Stack 도전 타일과 픽셀 아이콘 표시', await evaluate(`(() => {
+    const a = document.querySelector('.tiles a[href="#m5stack"]');
+    const c = a?.querySelector('canvas[data-menu="m5stack"]');
+    return !!a && a.textContent.includes('M5Stack 도전') && !!c && c.width === 10 && c.height === 10;
+  })()`));
   check('도전 과제 첫 항목에 초점', await evaluate(`(() => {
     document.querySelector('[aria-controls="sub-challenges"]')?.click();
     return document.activeElement.matches('#sub-challenges a') && document.activeElement.textContent === '첫번째 로봇';
@@ -417,6 +422,79 @@ try {
     delete navigator.clipboard;
     return copied?.includes('void setup()') && copied.includes('void loop()') && copied === document.querySelector('#robot-code pre code').textContent;
   })()`));
+
+  // M5Stack 도전 (#m5stack) 검증: 메뉴, GIF 3종 HTTP 200 / image/gif / 다중 프레임, 서브 앵커, 부품창고 연동
+  await go('#m5stack', true);
+  const m5Info = await evaluate(`(async () => {
+    const imgs = [...document.querySelectorAll('.m5-gif-screen img')];
+    const gifChecks = [];
+    for (const img of imgs) {
+      await img.decode();
+      const res = await fetch(img.src, { cache: 'no-store' });
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const hdr = String.fromCharCode(...buf.slice(0, 6));
+      let frames = 0;
+      let pos = 13 + ((buf[10] & 0x80) ? 3 * (1 << ((buf[10] & 7) + 1)) : 0);
+      while (pos < buf.length) {
+        const b = buf[pos++];
+        if (b === 0x3b) break;
+        if (b === 0x21) { pos++; while (pos < buf.length && buf[pos] !== 0) pos += buf[pos] + 1; pos++; }
+        else if (b === 0x2c) {
+          frames++;
+          const packed = buf[pos + 8];
+          pos += 9;
+          if (packed & 0x80) pos += 3 * (1 << ((packed & 7) + 1));
+          pos++;
+          while (pos < buf.length && buf[pos] !== 0) pos += buf[pos] + 1;
+          pos++;
+        } else break;
+      }
+      gifChecks.push({
+        src: img.getAttribute('src'),
+        status: res.status,
+        type: res.headers.get('content-type') || '',
+        hdr, frames,
+        w: img.naturalWidth, h: img.naturalHeight
+      });
+    }
+    return {
+      h1: document.querySelector('main h1')?.textContent,
+      eyebrow: document.querySelector('.page-head .eyebrow')?.textContent,
+      ideas: document.querySelectorAll('.m5-idea').length,
+      steps: document.querySelectorAll('.m5-steps li').length,
+      boardPhotoOk: document.querySelector('.m5-board-photo img')?.naturalWidth > 0,
+      gifChecks
+    };
+  })()`);
+  check('M5Stack 도전 페이지 헤더·아이디어 3종·4단계×3·참고 사진',
+    m5Info.h1 === 'M5Stack 도전' && m5Info.eyebrow?.includes('CHALLENGE 02') &&
+    m5Info.ideas === 3 && m5Info.steps === 12 && m5Info.boardPhotoOk, JSON.stringify(m5Info));
+  check('M5Stack GIF 3종 HTTP 200 · image/gif · GIF89a 다중 프레임(>=20)',
+    m5Info.gifChecks.length === 3 &&
+    m5Info.gifChecks.every(g => g.status === 200 && g.type.includes('image/gif') && g.hdr === 'GIF89a' && g.frames >= 20 && g.w === 480 && g.h === 360),
+    JSON.stringify(m5Info.gifChecks));
+  for (const sub of ['voice', 'pomodoro', 'briefing']) {
+    await go('#m5stack/' + sub);
+    check(`M5Stack 서브 앵커 #m5stack/${sub} 초점`, await evaluate(`document.activeElement?.id`) === 'm5stack-' + sub);
+  }
+  // 부품창고(m5-cores3-se) 동기화 연동 확인 (shipping -> owned + 부품창고 상세 바로가기)
+  const m5Part = { id: 'm5-cores3-se', name: 'M5Stack CoreS3 SE', spec: 'ESP32-S3 · 2.0인치 터치 · 듀얼 마이크', status: 'shipping', eta: '12/24', category: 'board', source: '알리익스프레스', quests: [] };
+  let stopM5 = await serve({ syncedAt: new Date().toISOString(), parts: [base, m5Part] });
+  await go('#m5stack', true);
+  check('M5Stack 부품창고 연동 (배송 대기 · 12/24 도착 예정)',
+    await evaluate(`document.querySelector('[data-m5-part-status]')?.textContent === '배송 대기 · 12/24 도착 예정' && document.querySelector('[data-m5-inv-link]')?.getAttribute('href') === '#inventory/item-m5-cores3-se'`));
+  await evaluate(`document.querySelector('[data-m5-inv-link]').click()`);
+  await sleep(300);
+  check('M5Stack 부품창고 상세 바로가기 → 다이얼로그 열림',
+    await evaluate(`document.querySelector('#item-dialog')?.open && document.querySelector('#item-title')?.textContent === 'M5Stack CoreS3 SE'`));
+  await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
+  await stopM5();
+  stopM5 = await serve({ syncedAt: new Date().toISOString(), parts: [base, { ...m5Part, status: 'owned', eta: undefined }] });
+  await go('#m5stack', true);
+  check('M5Stack 부품창고 수령 완료 시 상태 자동 반영',
+    await evaluate(`document.querySelector('[data-m5-part-status]')?.textContent === '보유 · 수령 완료'`));
+  await stopM5();
+
   await go('#home');
   await evaluate(`document.querySelector('[aria-controls="sub-workshop"]').click()`);
   await sleep(150);
@@ -494,6 +572,10 @@ try {
   await evaluate(`document.querySelector('#sub-challenges a').click()`);
   await sleep(250);
   check('320px 도전 과제 메뉴 이동과 가로 폭', await evaluate(`location.hash === '#robot' && document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sub-challenges').hidden`));
+  await go('#m5stack', true);
+  check('320px M5Stack 도전 가로 넘침 없음', await evaluate(`document.querySelector('main h1')?.textContent === 'M5Stack 도전' && document.documentElement.scrollWidth <= innerWidth`));
+  await shot('mobile-320-m5stack');
+  await go('#robot', true);
   await go('#robot/wire');
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
   await go('#robot/supermini');

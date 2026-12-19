@@ -109,7 +109,7 @@ test('index.html에 인라인 스크립트와 인라인 이벤트 핸들러가 �
   const html = read('index.html');
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, '인라인 <script> 발견');
   assert.doesNotMatch(html, /\son[a-z]+=/i, '인라인 이벤트 핸들러 발견');
-  for (const js of ['assets/js/app.js', 'assets/js/robot.js', 'assets/js/robot-wiring.js']) {
+  for (const js of ['assets/js/app.js', 'assets/js/robot.js', 'assets/js/robot-wiring.js', 'assets/js/m5stack.js']) {
     assert.doesNotMatch(read(js), /\son(click|change|input|mouseover|mouseout)=/, `${js}가 인라인 핸들러를 만든다`);
   }
 });
@@ -131,4 +131,78 @@ test('ESP32-C3 SuperMini 배선도: 필수 하드웨어·핀 배치·주의사�
     assert.ok(html.includes(token), `SuperMini 배선도에 필수 내용 누락: ${token}`);
   }
   assert.ok(!html.includes('현재 사진'), '공개 페이지에 개인 사진 검수용 오류 탭이 포함되면 안 된다');
+});
+
+test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아이콘·실제 다중 프레임 GIF 3종 검증', () => {
+  const src = read('assets/js/m5stack.js');
+  assert.doesNotMatch(src, /https?:\/\/(cdn\.|unpkg\.|cdnjs\.|fonts\.googleapis)/i, '외부 CDN 참조 금지');
+
+  // pixel.js 메뉴 아이콘 확인
+  const px = { window: {} };
+  vm.runInNewContext(read('assets/js/pixel.js'), px);
+  assert.equal(px.window.Pixel.hasMenu('m5stack'), true, 'pixel.js에 m5stack 메뉴 아이콘 누락');
+
+  // m5stack.js 렌더링 (내장 데이터 / 동기화 shipping / 동기화 owned)
+  const mctx = { window: {} };
+  vm.runInNewContext(src, mctx);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ext = (u, l) => `<a href="${esc(u)}">${esc(l)}</a>`;
+
+  const htmlDefault = mctx.window.m5stackChallenge(esc, ext, T);
+  for (const token of [
+    'M5Stack CoreS3 SE', 'ESP32-S3', '16MB Flash', '8MB PSRAM', '320×240',
+    'ES7210', 'AW88298', 'AXP2101', '배터리 하단 모듈 미포함',
+    'AI 음성 비서 로봇', '데스크 포모도로 &amp; 레트로 사운드보드', '공방 음성 브리핑 단말',
+    'assets/img/m5stack/voice-companion.gif',
+    'assets/img/m5stack/pomodoro-soundboard.gif',
+    'assets/img/m5stack/workshop-briefing.gif'
+  ]) {
+    assert.ok(htmlDefault.includes(token), `M5Stack 도전 필수 내용 누락: ${token}`);
+  }
+  assert.equal((htmlDefault.match(/class="m5-step-num"/g) || []).length, 12, '아이디어 3종 × 4단계 마일스톤 = 12단계');
+
+  const htmlShipping = mctx.window.m5stackChallenge(esc, ext, {
+    ...T,
+    parts: [...T.parts, { id: 'm5-cores3-se', name: 'M5Stack CoreS3 SE', spec: 'ESP32-S3', status: 'shipping', eta: '12/24', category: 'board', quests: [] }]
+  });
+  assert.ok(htmlShipping.includes('배송 대기 · 12/24 도착 예정'), 'shipping 상태 반영 누락');
+  assert.ok(htmlShipping.includes('#inventory/item-m5-cores3-se'), '부품창고 상세 바로가기 누락');
+
+  const htmlOwned = mctx.window.m5stackChallenge(esc, ext, {
+    ...T,
+    parts: [...T.parts, { id: 'm5-cores3-se', name: 'M5Stack CoreS3 SE', spec: 'ESP32-S3', status: 'owned', category: 'board', quests: [] }]
+  });
+  assert.ok(htmlOwned.includes('보유 · 수령 완료'), 'owned 상태 자동 반영 누락');
+
+  // 실제 다중 프레임 GIF 3종 바이너리 검사
+  for (const name of ['voice-companion.gif', 'pomodoro-soundboard.gif', 'workshop-briefing.gif']) {
+    const buf = readFileSync(new URL('assets/img/m5stack/' + name, site));
+    assert.equal(buf.subarray(0, 6).toString('ascii'), 'GIF89a', `${name}: GIF89a 헤더 아님`);
+    assert.ok(buf.includes(Buffer.from('NETSCAPE2.0')), `${name}: 무한 루프 확장 없음`);
+    assert.equal(buf.readUInt16LE(6), 480, `${name}: 가로 해상도 480 필요`);
+    assert.equal(buf.readUInt16LE(8), 360, `${name}: 세로 해상도 360 필요`);
+    let frames = 0;
+    let pos = 13 + ((buf[10] & 0x80) ? 3 * (1 << ((buf[10] & 7) + 1)) : 0);
+    while (pos < buf.length) {
+      const b = buf[pos++];
+      if (b === 0x3b) break;
+      if (b === 0x21) {
+        pos++;
+        while (pos < buf.length && buf[pos] !== 0) pos += buf[pos] + 1;
+        pos++;
+      } else if (b === 0x2c) {
+        frames++;
+        const packed = buf[pos + 8];
+        pos += 9;
+        if (packed & 0x80) pos += 3 * (1 << ((packed & 7) + 1));
+        pos++;
+        while (pos < buf.length && buf[pos] !== 0) pos += buf[pos] + 1;
+        pos++;
+      } else {
+        assert.fail(`${name}: 알 수 없는 GIF 블록 0x${b.toString(16)}`);
+      }
+    }
+    assert.ok(frames >= 20, `${name}: 다중 프레임 부족 (${frames})`);
+    assert.ok(buf.length >= 20 * 1024 && buf.length <= 650 * 1024, `${name}: 파일 크기 범위 초과 (${buf.length} bytes)`);
+  }
 });

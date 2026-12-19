@@ -10,6 +10,7 @@
 
   const MENUS = [
     { id: 'robot', name: '첫번째 로봇', en: 'CHALLENGE 01', desc: '터치로 표정을 바꾸는 탁상 로봇' },
+    { id: 'm5stack', name: 'M5Stack 도전', en: 'CHALLENGE 02', desc: 'CoreS3 SE 음성·터치 프로젝트 3선' },
     { id: 'home', name: '작업실', en: 'HOME', desc: '오늘의 퀘스트와 공방 현황' },
     { id: 'quests', name: '퀘스트', en: 'QUESTS', desc: '프로젝트별 제작 단계와 준비물' },
     { id: 'inventory', name: '부품창고', en: 'INVENTORY', desc: '보유 · 배송 대기 · 출력 요청 부품' },
@@ -26,7 +27,7 @@
   const NAV = [
     { group: 'workshop', name: '작업실', icon: 'home', items: ['home', 'inventory', 'pinout', 'log', 'links'] },
     { group: 'journal', name: '공방 일지', icon: 'journal', items: ['quests', 'guides', 'roadmap'] },
-    { group: 'challenges', name: '도전 과제', icon: 'robot', items: ['robot'] },
+    { group: 'challenges', name: '도전 과제', icon: 'robot', items: ['robot', 'm5stack'] },
     { route: 'people' },
     { route: 'gallery' }
   ];
@@ -617,7 +618,10 @@ ${LESSONS.map((l, i) => `
   function robot() {
     return pageHead(menu('robot'), menu('robot').desc) + window.robotGuide(esc, ext);
   }
-  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot };
+  function m5stack() {
+    return pageHead(menu('m5stack'), 'M5Stack CoreS3 SE 전용 도전 과제입니다. 납땜 없이 컬러 터치·듀얼 마이크·1W 스피커로 만들 수 있는 3가지 프로젝트와 예상 동작을 정리했습니다.') + window.m5stackChallenge(esc, ext, T);
+  }
+  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot, m5stack };
   const main = $('#main');
 
   function hydrate(root = document) {
@@ -640,13 +644,17 @@ ${LESSONS.map((l, i) => `
     main.dataset.page = id;
     hydrate(main);
     document.title = (id === 'home' ? '' : m.name + ' · ') + 'ESP32 Toy 도트 공방';
-    if (id === 'inventory') drawInventory();
+    if (id === 'inventory') {
+      drawInventory();
+      if (sub && sub.startsWith('item-')) openItem(sub.slice(5));
+    }
     if (id === 'robot') {
       window.mountRobotModel($('#robot-model'));
       window.mountSuperMiniWiring($('#robot-supermini'));
     }
 
     const target = id === 'robot' && sub ? $('#robot-' + CSS.escape(sub))
+      : id === 'm5stack' && sub ? $('#m5stack-' + CSS.escape(sub))
       : id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))
       : id === 'guides' && sub ? $('#lesson-' + CSS.escape(sub))
       : id === 'people' && sub ? $('#person-' + CSS.escape(sub))
