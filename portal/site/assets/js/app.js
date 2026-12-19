@@ -179,27 +179,38 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     ['beamsplitter', { src: 'assets/parts/beamsplitter.webp', note: '외형 참고용 편광 큐브입니다. 사진 속 제품의 분할비와 크기는 구매 규격과 다를 수 있습니다.',
       credit: ext('https://commons.wikimedia.org/wiki/File:Optical-beam-splitter_big.jpg', 'Geek3') +
         ' · ' + ext('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA 4.0') + ' · 축소 및 WebP 변환, 동일 조건 배포' }],
-    ['oled-btn', { page: 'https://robiz.net/en-gb/lcd/096oledblue4button', note: '버튼 4개가 달린 모듈 예시입니다. 구매품의 칩은 미확인입니다.' }],
-    ['oled-spi', { page: 'https://kuongshun.com/products/blue-spi-oled-lcd-module', note: '여러 크기 중 0.96인치 SPI 7핀을 참고하세요.' }],
-    ['amoled-s3', { page: 'https://www.waveshare.com/ESP32-S3-Touch-AMOLED-1.64.htm', note: 'Waveshare 1.64인치 터치 모델입니다.' }],
-    ['bobo-case', { page: 'https://makerworld.com/en/models/2894614', note: 'C3 Super Mini용 설계입니다. DevKitC 호환 여부는 미확인입니다.' }],
-    ['wroom-case', { page: 'https://makerworld.com/en/models/1999565', note: 'OLED 창과 버튼 구멍이 있는 설계입니다. 출력 색상은 미정입니다.' }],
-    ['m5-cores3-se', { page: 'https://shop.m5stack.com/products/m5stack-cores3-se-iot-controller-w-o-battery-bottom', note: '배터리 베이스가 없는 CoreS3 SE입니다.' }]
+    ['oled-btn', { src: 'assets/parts/oled-btn.webp', thumbnail: 'Robiz',
+      page: 'https://robiz.net/en-gb/lcd/096oledblue4button',
+      note: '화면 오른쪽에 버튼 4개가 있는 모듈 예시입니다. 구매품의 칩은 미확인입니다.' }],
+    ['oled-spi', { src: 'assets/parts/oled-spi.webp', page: 'https://kuongshun.com/products/blue-spi-oled-lcd-module',
+      note: '상단에 핀 7개가 있는 0.96인치 GMS096A 예시입니다. 구매품과 핀 순서가 다를 수 있습니다.',
+      credit: ext('https://github.com/NelisW/myOpenHab/blob/f140112fcbc5798d7e2d19200d96bcd91318a98d/docs/808-GMS096A-OLED-SD1306.md', 'NelisW') +
+        ' · ' + ext('https://creativecommons.org/publicdomain/zero/1.0/', 'CC0') }],
+    ['amoled-s3', { src: 'assets/parts/amoled-s3.webp', page: 'https://www.waveshare.com/ESP32-S3-Touch-AMOLED-1.64.htm',
+      note: 'Waveshare 1.64인치 터치 보드에 테스트 패턴을 띄운 모습입니다.',
+      credit: ext('https://github.com/melastmohican/rust-waveshare-esp32s3-touch-amoled164-examples/tree/a2b5f30798be9ff6b8d2b3da4febfa418571178d', 'melastmohican') +
+        ' · ' + ext('assets/parts/amoled-license.txt', 'MIT') }],
+    ['bobo-case', { src: 'assets/parts/bobo-case.webp', thumbnail: 'PR-TECH',
+      page: 'https://makerworld.com/en/models/2894614',
+      note: '검은색 BOBO 3.0 출력 예시입니다. C3 Super Mini용으로 설계돼 DevKitC 호환 여부는 미확인입니다.' }],
+    ['wroom-case', { src: 'assets/parts/wroom-case.webp', thumbnail: 'Gagarin',
+      page: 'https://makerworld.com/en/models/1999565',
+      note: 'OLED 창과 버튼 구멍이 있는 출력 예시입니다. 실제 케이스 색상은 다를 수 있습니다.' }],
+    ['m5-cores3-se', { src: 'assets/parts/m5-cores3-se.webp', page: 'https://shop.m5stack.com/products/m5stack-cores3-se-iot-controller-w-o-battery-bottom',
+      note: 'CoreS3 SE 기상 관측 프로젝트의 정면 사진입니다. 구매 구성에는 배터리 베이스가 없습니다.',
+      credit: ext('https://github.com/navarrerock/MeteoStation/blob/264c090d79b97caec62a4201ccfe0cd2bb9de217/images/2.jpg', 'navarrerock') +
+        ' · ' + ext('assets/parts/m5-license.txt', 'MIT') + ' · 자르기' }]
   ]);
   function partPhoto(part, detail = false) {
     const photo = photos.get(part.id);
     const src = photo?.crop
       ? (T.gallery.some(g => g.poster === poster) ? 'media/' + poster : '')
       : photo?.src;
-    const info = detail && photo ? `<span class="photo-info">${esc(photo.note)}
-      ${photo.page ? ext(photo.page, '제품 사진 보기') : src ? photo.credit || workshop : ''}</span>` : '';
-    if (!detail && photo?.page) {
-      return `<span class="part-photo"><span class="photo-frame placeholder">
-        <canvas class="sprite" data-item="${esc(part.category)}" aria-hidden="true"></canvas>
-      </span><span class="photo-label">상세에서 사진 보기</span></span>`;
-    }
-    const frame = src ? `<span class="photo-frame"><img class="${photo.crop || ''}" alt="" src="${src}"></span>
-      <span class="photo-label">참고 사진</span>` : '<span class="photo-frame missing">사진 미등록</span>';
+    const info = detail && photo ? `<span class="photo-info">${esc(photo.note)}<br>
+      ${src ? photo.credit || (photo.crop ? workshop : '') : ''}
+      ${photo.page ? ext(photo.page, photo.thumbnail ? photo.thumbnail + ' 원본 보기' : '제품 보기') : ''}</span>` : '';
+    const frame = src ? `<span class="photo-frame${photo.thumbnail ? ' thumb' : ''}"><img class="${photo.crop || ''}" alt="" src="${src}"></span>
+      <span class="photo-label">참고 사진${photo.thumbnail ? ' · ' + esc(photo.thumbnail) : ''}</span>` : '<span class="photo-frame missing">사진 미등록</span>';
     return `<span class="part-photo">${frame}${info}</span>`;
   }
   document.addEventListener('error', event => {

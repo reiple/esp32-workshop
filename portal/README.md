@@ -130,14 +130,18 @@ bash deploy/gallery.sh remove 2026-12-12-1
 | breadboard | 같은 포스터의 배선된 보드. 키트 일부만 표시 |
 | ttp223 | [Mike Causer](https://github.com/mcauser/micropython-ttp223/blob/master/docs/demo.jpg)의 빨간 1채널 모듈. H398 미확인. 기존 자르기·원근 보정본과 [MIT 고지](site/assets/robot/touch-license.txt) 재사용 |
 | beamsplitter | [Geek3의 편광 큐브](https://commons.wikimedia.org/wiki/File:Optical-beam-splitter_big.jpg). 외형 예시이며 50:50 규격을 나타내지 않음. 384px WebP로 축소, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 유지 |
-| oled-btn | Robiz 4버튼 예시. 칩 미확인 |
-| oled-spi | Kuongshun SPI 7핀 예시 |
-| amoled-s3 | Waveshare ESP32-S3-Touch-AMOLED-1.64 |
-| bobo-case | MakerWorld 2894614. C3 Super Mini용, DevKitC 호환 미확인 |
-| wroom-case | MakerWorld 1999565. 출력 색상 미정 |
-| m5-cores3-se | M5Stack CoreS3 SE 배터리 베이스 제외 모델 |
+| oled-btn | [Robiz의 0.96인치 4버튼 모듈](https://robiz.net/en-gb/lcd/096oledblue4button) 정면 사진. 오른쪽 버튼 배치 참고용이며 구매품 칩은 미확인 |
+| oled-spi | [NelisW의 7핀 GMS096A 앞면](https://github.com/NelisW/myOpenHab/blob/f140112fcbc5798d7e2d19200d96bcd91318a98d/docs/images/GMS096A-oled01.jpg). [CC0](https://github.com/NelisW/myOpenHab/blob/f140112fcbc5798d7e2d19200d96bcd91318a98d/LICENSE). 핀 순서 확인 필요 |
+| amoled-s3 | [melastmohican의 Waveshare ESP32-S3-Touch-AMOLED-1.64 실기 테스트](https://github.com/melastmohican/rust-waveshare-esp32s3-touch-amoled164-examples/blob/a2b5f30798be9ff6b8d2b3da4febfa418571178d/waveshare-esp32s3-touch-amoled164.jpg). 이중 라이선스 중 [MIT](site/assets/parts/amoled-license.txt) 적용 |
+| bobo-case | [PR-TECH의 BOBO 3.0](https://makerworld.com/en/models/2894614) 검은색 출력 예시. C3 Super Mini용, DevKitC 호환 미확인 |
+| wroom-case | [Gagarin의 ESP-WROOM-32 + 0.96인치 OLED 케이스](https://makerworld.com/en/models/1999565) 노랑·흰색 출력 예시. 구매품의 색상을 의미하지 않음 |
+| m5-cores3-se | [navarrerock의 MeteoStation 실물 사진](https://github.com/navarrerock/MeteoStation/blob/264c090d79b97caec62a4201ccfe0cd2bb9de217/images/2.jpg)에서 CoreS3 SE 정면을 잘라 사용. [MIT](site/assets/parts/m5-license.txt). 배터리 베이스는 구매 구성에서 제외 |
 
-마지막 여섯 항목은 사진 재게시 허가를 확인할 때까지 목록에 분류 아이콘을 쓰고 상세 창에서만 제품 페이지로 연결합니다. 공방 포스터는 서버에만 보관하며 한 파일을 CSS로 확대합니다. 갤러리에서 해당 파일이 교체·삭제되면 사진 미등록으로 표시합니다. 새 포스터를 확인하고 파일명과 확대 영역을 함께 갱신하세요.
+추가한 여섯 사진은 메타데이터를 제거하고 WebP로 축소했습니다. 버튼 모듈과 두 케이스는 식별을 위한 폭 160px 인용 썸네일만 쓰고 출처와 원본 페이지를 표시합니다. 케이스는 부품 목록에 첨부된 원작자 출력 사진을 사용했습니다. 이 세 사진은 별도의 재배포 허가가 확인되지 않았습니다. 설계 파일의 이용 조건을 사진에 적용하거나 이 저장소에서 사진의 재사용 권한을 부여하지 않습니다.
+
+AMOLED의 [원본 MIT 고지](https://github.com/melastmohican/rust-waveshare-esp32s3-touch-amoled164-examples/blob/a2b5f30798be9ff6b8d2b3da4febfa418571178d/LICENSE-MIT)는 표준 문구와 다른 부분도 원문 그대로 보존했습니다.
+
+공방 포스터는 서버에만 보관하며 한 파일을 CSS로 확대합니다. 갤러리에서 해당 파일이 교체·삭제되면 사진 미등록으로 표시합니다. 새 포스터를 확인하고 파일명과 확대 영역을 함께 갱신하세요.
 
 ## 테스트
 

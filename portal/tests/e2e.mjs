@@ -95,26 +95,44 @@ try {
       const result = await evaluate(`(async () => {
         const failures = [];
         const photos = ['devkitc', 'oled-i2c', 'oled-i2c-2', 'breadboard', 'ttp223', 'beamsplitter'];
-        const icons = ['oled-btn', 'oled-spi', 'amoled-s3', 'bobo-case', 'wroom-case', 'm5-cores3-se'];
-        for (const slot of document.querySelectorAll('.slot')) {
+        const sources = new Map([
+          ['oled-btn', 'Robiz'], ['oled-spi', 'NelisW'], ['amoled-s3', 'melastmohican'],
+          ['bobo-case', 'PR-TECH'], ['wroom-case', 'Gagarin'], ['m5-cores3-se', 'navarrerock']
+        ]);
+        const originals = new Map([
+          ['oled-spi', 'https://github.com/NelisW/myOpenHab/blob/f140112fcbc5798d7e2d19200d96bcd91318a98d/docs/808-GMS096A-OLED-SD1306.md'],
+          ['amoled-s3', 'https://github.com/melastmohican/rust-waveshare-esp32s3-touch-amoled164-examples/tree/a2b5f30798be9ff6b8d2b3da4febfa418571178d'],
+          ['m5-cores3-se', 'https://github.com/navarrerock/MeteoStation/blob/264c090d79b97caec62a4201ccfe0cd2bb9de217/images/2.jpg'],
+          ['oled-btn', 'https://robiz.net/en-gb/lcd/096oledblue4button'],
+          ['bobo-case', 'https://makerworld.com/en/models/2894614'],
+          ['wroom-case', 'https://makerworld.com/en/models/1999565']
+        ]);
+        const slots = [...document.querySelectorAll('#inv-grid .slot')];
+        const ids = slots.map(slot => slot.dataset.itemId);
+        if (new Set(ids).size !== ids.length) failures.push('중복 코드');
+        for (const id of [...photos, ...sources.keys()]) if (!ids.includes(id)) failures.push('누락 ' + id);
+        for (const slot of slots) {
           const id = slot.dataset.itemId;
           const img = slot.querySelector('img');
           slot.click();
           const dialog = document.querySelector('#item-dialog');
           const detail = dialog.querySelector('img');
-          const icon = slot.querySelector('.photo-frame canvas');
+          const credit = dialog.querySelector('.photo-info');
           if (detail) await detail.decode();
-          if (photos.includes(id) !== !!img || icons.includes(id) !== !!icon ||
+          if (['oled-btn', 'bobo-case', 'wroom-case'].includes(id) &&
+              (!img || !detail || img.naturalWidth > 160 || img.offsetWidth > 160 || detail.offsetWidth > 160)) failures.push('축소 사진 ' + id);
+          if ((photos.includes(id) || sources.has(id)) !== !!img ||
+              (sources.has(id) && (img?.getAttribute('src') !== 'assets/parts/' + id + '.webp' ||
+                !credit?.textContent.includes(sources.get(id)) || credit.querySelector('a[rel~="noopener"]')?.href !== originals.get(id))) ||
               !dialog.open || dialog.scrollWidth > dialog.clientWidth || document.documentElement.scrollWidth > innerWidth ||
               (img ? !img.naturalWidth || !img.offsetWidth || !detail?.offsetWidth || img.src !== detail.src || new URL(img.src).origin !== location.origin :
-                icon ? !icon.offsetWidth || !slot.textContent.includes('상세에서 사진 보기') || !dialog.querySelector('.photo-info a[href^="https://"]') :
                 !slot.textContent.includes('사진 미등록') || !dialog.textContent.includes('사진 미등록'))) failures.push(slot.dataset.itemId);
           dialog.close();
         }
         return failures;
       })()`);
       check(`[${width}] 전체 사진·대체 표시·상세와 화면 폭`, !result.length, result.join(', '));
-      for (const id of ['devkitc', 'beamsplitter', 'oled-btn']) {
+      if (SHOTS) for (const [id] of slots) {
         await evaluate(`document.querySelector('[data-item-id="${id}"]')?.click()`);
         await sleep(100);
         await shot(`detail-${id}-${width}`, false);
@@ -235,7 +253,8 @@ try {
   await sleep(200);
   const dlg = await evaluate(`({ open: document.querySelector('#item-dialog').open, text: document.querySelector('#item-dialog').textContent })`);
   check('아이템 창 열림 (가격·도착 예정 표시)', dlg.open && dlg.text.includes('39,185원') && dlg.text.includes('12/18'));
-  check('미등록 사진은 원본 페이지로 안내', await evaluate(`document.querySelector('#item-dialog .photo-info a')?.hostname === 'www.waveshare.com'`));
+  check('AMOLED 실물 사진과 원본·제조사 링크', await evaluate(`document.querySelector('#item-dialog img')?.naturalWidth > 0 &&
+    ['github.com','www.waveshare.com'].every(host => [...document.querySelectorAll('#item-dialog .photo-info a')].some(a => a.hostname === host))`));
   await shot('desktop-item-dialog');
   await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
   check('아이템 창 닫힘', await evaluate(`!document.querySelector('#item-dialog').open`));
@@ -286,7 +305,8 @@ try {
   await go('#inventory', true);
   await evaluate(`document.querySelector('[data-item-id="bobo-case"]').click()`);
   await sleep(200);
-  const evil = await evaluate(`({ slots: document.querySelectorAll('#inv-grid .slot').length, img: !!document.querySelector('#item-dialog img'),
+  const evil = await evaluate(`({ slots: document.querySelectorAll('#inv-grid .slot').length,
+    img: [...document.querySelectorAll('#item-dialog img')].map(i => i.getAttribute('src')).join(',') !== 'assets/parts/bobo-case.webp',
     b: !!document.querySelector('#item-dialog b:not(.x)') && [...document.querySelectorAll('#item-dialog b')].some(b => b.textContent === '메모'),
     js: [...document.querySelectorAll('a')].some(a => a.href.startsWith('javascript:')), note: document.querySelector('#item-dialog').textContent.includes('<b>메모</b>') })`);
   check('가격 문자열·javascript 링크는 버리고, 메모 HTML 은 글자로 표시', evil.slots === 2 && !evil.img && !evil.b && !evil.js && evil.note, JSON.stringify(evil));
