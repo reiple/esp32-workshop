@@ -109,6 +109,26 @@ test('index.html에 인라인 스크립트와 인라인 이벤트 핸들러가 �
   const html = read('index.html');
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, '인라인 <script> 발견');
   assert.doesNotMatch(html, /\son[a-z]+=/i, '인라인 이벤트 핸들러 발견');
-  const app = read('assets/js/app.js');
-  assert.doesNotMatch(app, /\son(click|change|input)=/, 'app.js가 인라인 핸들러를 만든다');
+  for (const js of ['assets/js/app.js', 'assets/js/robot.js', 'assets/js/robot-wiring.js']) {
+    assert.doesNotMatch(read(js), /\son(click|change|input|mouseover|mouseout)=/, `${js}가 인라인 핸들러를 만든다`);
+  }
+});
+
+test('ESP32-C3 SuperMini 배선도: 필수 하드웨어·핀 배치·주의사항·초기화 코드 포함 및 외부 CDN 미사용', () => {
+  const src = read('assets/js/robot-wiring.js');
+  assert.doesNotMatch(src, /https?:\/\/(cdn\.|unpkg\.|cdnjs\.|fonts\.googleapis)/i, '외부 CDN 참조 금지');
+  const wctx = { window: {} };
+  vm.runInNewContext(src, wctx);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const html = wctx.window.robotSuperMiniWiring(esc);
+  for (const token of [
+    'ESP32-C3 SuperMini', 'HW-466AB', '23mm × 18mm', '0.96인치 I2C OLED',
+    'GPIO 8 (SDA)', 'GPIO 9 (SCL)', '9 (SCL)', '8 (SDA)', '3V3', 'GND', '5V',
+    'Wire.begin();', 'Wire.begin(4, 5);',
+    '앞면↔뒷면 반전 주의', '5V 직결 위험', 'I2C <code>SCK</code> vs SPI <code>SCK</code>',
+    '핀 헤더 방향 및 납땜', '전선 색상 관례'
+  ]) {
+    assert.ok(html.includes(token), `SuperMini 배선도에 필수 내용 누락: ${token}`);
+  }
+  assert.ok(!html.includes('현재 사진'), '공개 페이지에 개인 사진 검수용 오류 탭이 포함되면 안 된다');
 });

@@ -143,7 +143,7 @@ try {
       await shot(`filter-${width}`);
     }
     await go('#robot', true);
-    check('첫번째 로봇 배선표', await evaluate(`document.querySelectorAll('main tbody tr').length === 7`));
+    check('첫번째 로봇 배선표', await evaluate(`document.querySelectorAll('#robot-wire tbody tr').length === 7`));
     await go('#robot/model');
     check('로봇 모델 사진', await evaluate(`[...document.querySelectorAll('#robot-model figure img')].filter(i => i.naturalWidth > 0).length === 6`));
     check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
@@ -326,7 +326,74 @@ try {
     return document.activeElement.matches('#sub-challenges a') && document.activeElement.textContent === '첫번째 로봇';
   })()`));
   await go('#robot', true);
-  check('첫번째 로봇 직접 링크와 배선표', await evaluate(`document.querySelector('main h1').textContent === '첫번째 로봇' && document.querySelectorAll('main tbody tr').length === 7`));
+  check('첫번째 로봇 직접 링크와 배선표', await evaluate(`document.querySelector('main h1').textContent === '첫번째 로봇' && document.querySelectorAll('#robot-wire tbody tr').length === 7`));
+  await go('#robot/supermini');
+  const c3Def = await evaluate(`(() => {
+    const root = document.querySelector('#robot-supermini');
+    const rows = [...root.querySelectorAll('[data-c3-tbody] tr')].map(tr => tr.textContent.replace(/\\s+/g, ' ').trim());
+    return {
+      focused: document.activeElement?.id === 'robot-supermini',
+      tabs: root.querySelectorAll('[data-c3-mode]').length,
+      defSelected: root.querySelector('[data-c3-mode="def"]')?.getAttribute('aria-selected') === 'true',
+      defVisible: !root.querySelector('[data-c3-wires="def"]').hasAttribute('hidden') && getComputedStyle(root.querySelector('[data-c3-wires="def"]')).display !== 'none',
+      altHidden: root.querySelector('[data-c3-wires="alt"]').hasAttribute('hidden') && getComputedStyle(root.querySelector('[data-c3-wires="alt"]')).display === 'none',
+      rows,
+      screen: root.querySelector('[data-c3-screen-sub]')?.textContent,
+      codeLine: root.querySelector('[data-c3-code-line]')?.textContent,
+      cautions: root.querySelectorAll('.c3-caution').length,
+      hasFlipSvg: !!root.querySelector('.c3-flip-svg'),
+      has5vWarn: root.textContent.includes('5V') && root.textContent.includes('직결'),
+      noErrorTab: !root.textContent.includes('현재 사진')
+    };
+  })()`);
+  check('C3 SuperMini 배선도 바로가기 초점·기본 I2C(8/9) 표시',
+    c3Def.focused && c3Def.tabs === 2 && c3Def.defSelected && c3Def.defVisible && c3Def.altHidden &&
+    c3Def.rows.length === 4 && c3Def.rows.some(r => r.includes('GPIO 8 (SDA)')) && c3Def.rows.some(r => r.includes('GPIO 9 (SCL)')) &&
+    c3Def.screen === 'Wire.begin() (8,9)' && c3Def.codeLine.includes('Wire.begin();') &&
+    c3Def.cautions === 4 && c3Def.hasFlipSvg && c3Def.has5vWarn && c3Def.noErrorTab,
+    JSON.stringify(c3Def));
+  await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="alt"]').click()`);
+  const c3Alt = await evaluate(`(() => {
+    const root = document.querySelector('#robot-supermini');
+    const rows = [...root.querySelectorAll('[data-c3-tbody] tr')].map(tr => tr.textContent.replace(/\\s+/g, ' ').trim());
+    return {
+      altSelected: root.querySelector('[data-c3-mode="alt"]')?.getAttribute('aria-selected') === 'true',
+      defHidden: root.querySelector('[data-c3-wires="def"]').hasAttribute('hidden') && getComputedStyle(root.querySelector('[data-c3-wires="def"]')).display === 'none',
+      altVisible: !root.querySelector('[data-c3-wires="alt"]').hasAttribute('hidden') && getComputedStyle(root.querySelector('[data-c3-wires="alt"]')).display !== 'none',
+      rows,
+      screen: root.querySelector('[data-c3-screen-sub]')?.textContent,
+      codeLine: root.querySelector('[data-c3-code-line]')?.textContent
+    };
+  })()`);
+  check('C3 SuperMini 대체 I2C(4/5) 모드 전환',
+    c3Alt.altSelected && c3Alt.defHidden && c3Alt.altVisible &&
+    c3Alt.rows.length === 4 && c3Alt.rows.some(r => r.includes('GPIO 4')) && c3Alt.rows.some(r => r.includes('GPIO 5')) &&
+    c3Alt.screen === 'Wire.begin(4, 5)' && c3Alt.codeLine.includes('Wire.begin(4, 5);'),
+    JSON.stringify(c3Alt));
+  const c3Hl = await evaluate(`(() => {
+    const root = document.querySelector('#robot-supermini');
+    const row = root.querySelector('[data-c3-tbody] tr[data-wire="sda"]');
+    row.click();
+    const on = root.querySelector('[data-c3-stage]').classList.contains('is-dimmed') &&
+      row.classList.contains('is-hl') &&
+      root.querySelector('[data-c3-wires="alt"] .c3-wire[data-wire="sda"]').classList.contains('is-hl') &&
+      !root.querySelector('[data-c3-clear]').hidden;
+    root.querySelector('[data-c3-clear]').click();
+    const off = !root.querySelector('[data-c3-stage]').classList.contains('is-dimmed') &&
+      !row.classList.contains('is-hl') &&
+      root.querySelector('[data-c3-clear]').hidden;
+    return { on, off };
+  })()`);
+  check('C3 SuperMini 행/배선 클릭 강조 및 해제', c3Hl.on && c3Hl.off, JSON.stringify(c3Hl));
+  check('C3 SuperMini Arduino I2C 초기화 코드 복사', await evaluate(`(async () => {
+    let copied;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+    document.querySelector('[data-copy="robot-supermini-code"]')?.click();
+    await Promise.resolve();
+    delete navigator.clipboard;
+    return copied?.includes('Wire.begin();') && copied.includes('Wire.begin(4, 5);');
+  })()`));
+  await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="def"]').click()`);
   await go('#robot/model');
   check('터치 센서와 점퍼선의 로컬 MIT 고지', await evaluate(`document.querySelectorAll('#robot-model a[href="assets/robot/touch-license.txt"]').length === 2`));
   check('3D 부품 사진 6장과 출처', await evaluate(`document.activeElement.id === 'robot-model' &&
@@ -429,6 +496,11 @@ try {
   check('320px 도전 과제 메뉴 이동과 가로 폭', await evaluate(`location.hash === '#robot' && document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sub-challenges').hidden`));
   await go('#robot/wire');
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
+  await go('#robot/supermini');
+  const c3MobileFocus = await evaluate(`document.activeElement.id === 'robot-supermini' && document.documentElement.scrollWidth <= innerWidth`);
+  await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="alt"]').click()`);
+  check('320px C3 SuperMini 배선도 초점과 가로 폭', c3MobileFocus && await evaluate(`document.documentElement.scrollWidth <= innerWidth`));
+  await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="def"]').click()`);
   await go('#robot/model');
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   const touch = await evaluate(`(() => { const r = document.querySelector('.model-stage').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
