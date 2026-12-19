@@ -165,6 +165,50 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   }
 
   /* ---------- 부품창고 ---------- */
+  // 갤러리 사진은 이 포스터에만 맞춘 구도다. 영상 교체 시 다른 사진을 확대하지 않는다.
+  const poster = '2026-12-12-face-530f9352.jpg';
+  const workshop = '<a href="#gallery">공방 갤러리 · 12/12 표정 표시</a>';
+  const photos = new Map([
+    ['devkitc', { crop: 'devkit', note: '공방의 USB-C 보드입니다. 세부 리비전은 미확인입니다.' }],
+    ['oled-i2c', { crop: 'oled', note: '공방의 4핀 OLED입니다. LINJIN 상표는 확인되지 않습니다.' }],
+    ['oled-i2c-2', { crop: 'oled', note: '먼저 사용한 4핀 OLED입니다. 추가 구매분은 외형이 다를 수 있습니다.' }],
+    ['breadboard', { crop: 'bread', note: '공방에서 배선한 브레드보드입니다. 키트 구성 중 일부입니다.' }],
+    ['ttp223', { src: 'assets/robot/touch.jpg', note: '빨간색 1채널 TTP223입니다. H398 모델 여부는 미확인입니다.',
+      credit: ext('https://github.com/mcauser/micropython-ttp223/blob/master/docs/demo.jpg', 'Mike Causer') +
+        ' · <a href="assets/robot/touch-license.txt" target="_blank" rel="noopener">MIT</a> · 자르기 및 원근 보정' }],
+    ['beamsplitter', { src: 'assets/parts/beamsplitter.webp', note: '외형 참고용 편광 큐브입니다. 사진 속 제품의 분할비와 크기는 구매 규격과 다를 수 있습니다.',
+      credit: ext('https://commons.wikimedia.org/wiki/File:Optical-beam-splitter_big.jpg', 'Geek3') +
+        ' · ' + ext('https://creativecommons.org/licenses/by-sa/4.0/', 'CC BY-SA 4.0') + ' · 축소 및 WebP 변환, 동일 조건 배포' }],
+    ['oled-btn', { page: 'https://robiz.net/en-gb/lcd/096oledblue4button', note: '버튼 4개가 달린 모듈 예시입니다. 구매품의 칩은 미확인입니다.' }],
+    ['oled-spi', { page: 'https://kuongshun.com/products/blue-spi-oled-lcd-module', note: '여러 크기 중 0.96인치 SPI 7핀을 참고하세요.' }],
+    ['amoled-s3', { page: 'https://www.waveshare.com/ESP32-S3-Touch-AMOLED-1.64.htm', note: 'Waveshare 1.64인치 터치 모델입니다.' }],
+    ['bobo-case', { page: 'https://makerworld.com/en/models/2894614', note: 'C3 Super Mini용 설계입니다. DevKitC 호환 여부는 미확인입니다.' }],
+    ['wroom-case', { page: 'https://makerworld.com/en/models/1999565', note: 'OLED 창과 버튼 구멍이 있는 설계입니다. 출력 색상은 미정입니다.' }],
+    ['m5-cores3-se', { page: 'https://shop.m5stack.com/products/m5stack-cores3-se-iot-controller-w-o-battery-bottom', note: '배터리 베이스가 없는 CoreS3 SE입니다.' }]
+  ]);
+  function partPhoto(part, detail = false) {
+    const photo = photos.get(part.id);
+    const src = photo?.crop
+      ? (T.gallery.some(g => g.poster === poster) ? 'media/' + poster : '')
+      : photo?.src;
+    const info = detail && photo ? `<span class="photo-info">${esc(photo.note)}
+      ${photo.page ? ext(photo.page, '제품 사진 보기') : src ? photo.credit || workshop : ''}</span>` : '';
+    if (!detail && photo?.page) {
+      return `<span class="part-photo"><span class="photo-frame placeholder">
+        <canvas class="sprite" data-item="${esc(part.category)}" aria-hidden="true"></canvas>
+      </span><span class="photo-label">상세에서 사진 보기</span></span>`;
+    }
+    const frame = src ? `<span class="photo-frame"><img class="${photo.crop || ''}" alt="" src="${src}"></span>
+      <span class="photo-label">참고 사진</span>` : '<span class="photo-frame missing">사진 미등록</span>';
+    return `<span class="part-photo">${frame}${info}</span>`;
+  }
+  document.addEventListener('error', event => {
+    const frame = event.target.closest?.('.photo-frame');
+    if (!frame) return;
+    frame.classList.add('missing');
+    frame.textContent = '사진 불러오기 실패';
+    frame.nextElementSibling?.remove();
+  }, true);
   const inv = { q: '', status: '', cat: '', quest: '' };
   function inventory(sub) {
     inv.q = ''; inv.cat = '';
@@ -206,7 +250,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     grid.innerHTML = list.length ? list.map(p => `
 <button type="button" class="slot c-${T.status[p.status].color}" data-item-id="${esc(p.id)}" aria-haspopup="dialog">
   <span class="rank c-${T.status[p.status].color}" aria-hidden="true">${T.status[p.status].rank}</span>
-  <canvas class="sprite" data-item="${esc(p.category)}" aria-hidden="true"></canvas>
+  ${partPhoto(p)}
   <span class="slot-name">${esc(p.name)}</span>
   <span class="slot-meta">${esc(T.categories[p.category])} · ${esc(T.status[p.status].label)}${p.eta ? ' · ' + esc(p.eta) : ''}</span>
 </button>`).join('') : '<p class="empty panel">조건에 맞는 부품이 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
@@ -227,15 +271,15 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     dlg.innerHTML = `
 <div class="dialog-body">
   <div class="item-head">
-    <canvas class="sprite big" data-item="${esc(p.category)}" aria-hidden="true"></canvas>
     <div><span class="badge c-${s.color}">RANK ${s.rank} · ${esc(s.label)}</span><h2 id="item-title">${esc(p.name)}</h2></div>
   </div>
+  ${partPhoto(p, true)}
   <dl class="specs">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
   ${crafter(p) ? `<p class="eyebrow">제작</p><p><a class="more" href="#people/${esc(crafter(p).id)}">${esc(crafter(p).name)} · ${esc(crafter(p).title)}</a>${p.status === 'printing' ? ' 께 출력 의뢰 중' : ''}</p>` : ''}
   <p class="eyebrow">사용하는 퀘스트</p>
   <p>${qs.length ? qs.map(q => `<a class="more" href="#quests/${q.id}">${esc(q.name)}</a>`).join(' · ') : '아직 배정된 퀘스트가 없습니다.'}</p>
   <div class="actions">
-    ${p.url ? ext(p.url, p.urlLabel || p.source + '에서 보기') : ''}
+    ${p.url && p.url !== photos.get(id)?.page ? ext(p.url, p.urlLabel || p.source + '에서 보기') : ''}
     <button type="button" class="btn" data-close>닫기</button>
   </div>
 </div>`;
