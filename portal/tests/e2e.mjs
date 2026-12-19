@@ -8,7 +8,8 @@ import { join } from 'node:path';
 
 // --synced: 동기화된 data/parts.json(가짜 Notion 데이터)이 화면에 반영되는지만 확인한다 (tests/sync-smoke.sh 에서 사용)
 const SYNCED = process.argv.includes('--synced');
-const args = process.argv.slice(2).filter(a => a !== '--synced');
+const LIVE = process.argv.includes('--live');
+const args = process.argv.slice(2).filter(a => a !== '--synced' && a !== '--live');
 const BASE = args[0] || 'http://127.0.0.1:18081';
 const SHOTS = args[1] || '';
 const CANDIDATES = [process.env.CHROME,
@@ -74,6 +75,26 @@ try {
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text + ' ' + (m.params.entry.url || ''));
   };
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
+
+  if (LIVE) {
+    const res = await fetch(BASE + '/data/parts.json', { cache: 'no-store' });
+    check('공개 부품 API 200', res.status === 200);
+    const data = await res.json();
+    await go('#inventory', true);
+    const slots = await evaluate(`[...document.querySelectorAll('#inv-grid .slot')].map(el =>
+      [el.dataset.itemId, el.querySelector('.slot-name').textContent, el.querySelector('.slot-meta').textContent.split(' · ')[1]])`);
+    const labels = { owned: '보유', shipping: '배송 대기', printing: '출력 요청' };
+    check('API와 화면의 부품 코드·이름·상태 일치', data.source === 'notion' && data.count > 0 &&
+      slots.length === data.count && data.parts.length === data.count &&
+      data.parts.every(p => slots.some(([id, name, status]) => id === p.id && name === p.name && status === labels[p.status])));
+    check('Notion 동기화 표시', await evaluate(`document.querySelector('#inv-source').textContent.includes('Notion 동기화')`));
+    await go('#robot', true);
+    check('첫번째 로봇 배선표', await evaluate(`document.querySelectorAll('main tbody tr').length === 7`));
+    await go('#robot/model');
+    check('로봇 모델 사진', await evaluate(`[...document.querySelectorAll('#robot-model figure img')].filter(i => i.naturalWidth > 0).length === 6`));
+    check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
+    throw Object.assign(new Error('done'), { done: true });
+  }
 
   if (SYNCED) {
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });

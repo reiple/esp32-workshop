@@ -37,7 +37,7 @@ portal/
 
 ### 부품: Notion에서 고치면 1시간 안에 반영
 
-부품창고의 원본은 Notion 데이터베이스 **ESP32 부품창고**("ESP32 표정 로봇 부품 목록" 페이지 안)입니다. 서버의 `esp32-toy-sync` 컨테이너가 1시간마다 읽어 `data/parts.json`을 갱신하고, 포털은 그 파일을 먼저 읽습니다. 화면 아래에 데이터 출처(“Notion 동기화 · 시각” 또는 “내장 데이터”)가 표시됩니다.
+부품창고의 원본은 Notion 데이터베이스 **ESP32 부품창고**("ESP32 표정 로봇 부품 목록" 페이지 안)입니다. Orca의 Notion 연결 또는 서버 내부 통합 중 한 경로로 `data/parts.json`을 갱신합니다. 화면 아래에 데이터 출처(“Notion 동기화 · 시각” 또는 “내장 데이터”)가 표시됩니다.
 
 | Notion 속성 | 규칙 |
 |---|---|
@@ -54,7 +54,20 @@ portal/
 
 작성 중인 행 한두 개(상태가 비어 있음)는 그 행만 빠집니다. 동기화 결과가 없으면 `site/assets/js/data.js`의 내장 데이터를 씁니다.
 
-### 처음 한 번: Notion 통합 연결
+### Orca Notion MCP로 게시하기 (서버 토큰 없음)
+
+Orca 자동화에서 매 실행마다 다음 절차를 수행합니다. 게시 도구 자체는 예약하지 않습니다.
+
+1. `collection://43504e18-6042-8181-a90f-000b7718f0fb`를 확인하고 Notion `query_data_sources`의 `mode=rows`, `limit=100`으로 필터 없이 두 번 조회합니다. 첫 조회의 `filter_properties`는 `이름, 상태, 분류, 코드, 규격, 구매처, 퀘스트, 메모, 링크, 링크 이름, 도착 예정, 가격, 순서`이고 두 번째는 `코드`만 선택합니다.
+2. 두 JSON 응답에서 시스템 `url`(Notion 페이지 주소)을 제외합니다. 사용자 속성 `링크`는 유지합니다. 원본 collection URL을 `source`, 첫 응답을 `rows`, 두 번째 응답을 `index`로 묶습니다. 각 응답은 `results`와 `has_more`를 포함해야 합니다. 잘림, 오류, 추가 페이지가 있으면 중단합니다. 코드가 비어 있거나 중복되거나 두 조회가 다르면 게시하지 않습니다.
+3. 저장소 루트에서 위 객체 전체를 UTF-8 JSON으로 `node portal/deploy/orca-sync.mjs --check`의 표준 입력에 전달합니다. 성공하면 같은 입력으로 `node portal/deploy/orca-sync.mjs --publish`를 실행합니다. 원본을 로그나 저장소에 남기지 않습니다. Windows PowerShell에서는 UTF-8 변환 손실을 피하도록 Node의 `spawnSync`에 `input: JSON.stringify(payload)`를 지정할 수 있습니다.
+4. `https://esp32.reiden.net/data/parts.json`의 HTTP 200, `syncedAt`과 `count`가 게시 결과와 일치하는지 확인합니다. 화면 검사는 `node portal/tests/e2e.mjs https://esp32.reiden.net --live`로 실행합니다.
+
+기존 변환기와 포털 검사기를 거쳐 공개 필드만 SSH로 전송합니다. 서버는 기존 sync 컨테이너에서 파일을 원자 교체합니다. 내부 통합이 켜져 있거나 건수가 감소하거나 시각이 이전보다 늦지 않으면 중단합니다. 실제 삭제는 원본 확인 후 별도 검토합니다. SSH 연결이 끊기면 재시도 전에 공개 시각을 확인합니다.
+
+롤백 시 자동화를 멈추고 `personal-server`의 `~/esp32-toy`에서 `docker compose exec -T esp32-toy-sync sh -c 'cd /data && cp .parts.previous .restore.tmp && chmod 644 .restore.tmp && mv .restore.tmp parts.json'`을 실행합니다. 첫 게시 전 파일이 없었다면 이전본도 없습니다. 이때만 `docker compose exec -T esp32-toy-sync mv /data/parts.json /data/.parts.withdrawn`으로 내장 목록에 복귀할 수 있습니다.
+
+### 대안: 서버에서 직접 Notion 통합 연결 (기본 1시간 주기)
 
 1. https://www.notion.so/profile/integrations 에서 **내부(Internal) 통합**을 만듭니다(예: `ESP32 Toy Sync`). 기능은 **콘텐츠 읽기만** 켜고, Internal Integration Secret(`ntn_…`)을 복사합니다.
 2. Notion에서 "ESP32 표정 로봇 부품 목록" 페이지의 `•••` → **연결** → 만든 통합을 추가합니다.
