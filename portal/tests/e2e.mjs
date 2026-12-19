@@ -498,8 +498,15 @@ try {
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
   await go('#robot/supermini');
   const c3MobileFocus = await evaluate(`document.activeElement.id === 'robot-supermini' && document.documentElement.scrollWidth <= innerWidth`);
+  const c3CodeScroll = await evaluate(`(() => {
+    const pre = document.querySelector('#robot-supermini-code pre');
+    pre.scrollLeft = 40;
+    const ok = getComputedStyle(pre).overflowX === 'auto' && pre.scrollWidth > pre.clientWidth && pre.scrollLeft > 0;
+    pre.scrollLeft = 0;
+    return ok && document.documentElement.scrollWidth <= innerWidth;
+  })()`);
   await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="alt"]').click()`);
-  check('320px C3 SuperMini 배선도 초점과 가로 폭', c3MobileFocus && await evaluate(`document.documentElement.scrollWidth <= innerWidth`));
+  check('320px C3 SuperMini 배선도 초점·코드 가로 스크롤과 화면 폭', c3MobileFocus && c3CodeScroll && await evaluate(`document.documentElement.scrollWidth <= innerWidth`));
   await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="def"]').click()`);
   await go('#robot/model');
   await send('Emulation.setTouchEmulationEnabled', { enabled: true });

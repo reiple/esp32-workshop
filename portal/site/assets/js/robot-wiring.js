@@ -150,7 +150,8 @@ void setup() {
                 <circle cx="189" cy="227" r="4" fill="#eef1ff"/>
                 <text data-c3-screen-sub x="162" y="276" text-anchor="middle" font-size="10" fill="#74f5ce" font-family="ui-monospace, Consolas, monospace">${def.screenSub}</text>
               </g>
-              <text x="162" y="330" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e293b">OLED 0.96" (4핀 I2C)</text>
+              <rect x="92" y="320" width="140" height="20" rx="4" fill="#eceff4"/>
+              <text x="162" y="334" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e293b">OLED 0.96" (4핀 I2C)</text>
             </g>
 
             <!-- RIGHT: ESP32-C3 SuperMini (FRONT VIEW, CHIP UP, ANTENNA LEFT, USB-C RIGHT) -->
@@ -161,27 +162,22 @@ void setup() {
               <rect x="526" y="200" width="18" height="48" rx="2" fill="#dc2626" stroke="#fca5a5" stroke-width="1"/>
               <path d="M531 206 L539 206 L539 214 L531 214 L531 222 L539 222 L539 230 L531 230 L531 238 L539 238" fill="none" stroke="#fde68a" stroke-width="1.3"/>
               <!-- Crystal & Chip -->
-              <rect x="549" y="176" width="16" height="14" rx="2" fill="#d4af37" stroke="#92400e" stroke-width="1"/>
+              <rect x="549" y="192" width="13" height="10" rx="2" fill="#d4af37" stroke="#92400e" stroke-width="1"/>
               <g transform="translate(592, 224) rotate(45)">
                 <rect x="-20" y="-20" width="40" height="40" rx="2" fill="#2d3748" stroke="#64748b" stroke-width="1.2"/>
                 <text x="0" y="3" text-anchor="middle" font-size="7.5" fill="#cbd5e1" font-family="ui-monospace, Consolas, monospace" font-weight="700">ESP32-C3</text>
               </g>
               <!-- Buttons (RST / BOOT) -->
-              <rect x="646" y="191" width="18" height="18" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
-              <circle cx="655" cy="200" r="4.5" fill="#475569"/>
-              <rect x="646" y="238" width="18" height="18" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
-              <circle cx="655" cy="247" r="4.5" fill="#475569"/>
+              <rect x="646" y="193" width="18" height="18" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
+              <circle cx="655" cy="202" r="4.5" fill="#475569"/>
+              <rect x="646" y="237" width="18" height="18" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
+              <circle cx="655" cy="246" r="4.5" fill="#475569"/>
               <!-- USB-C (Right) -->
-              <rect x="708" y="192" width="66" height="64" rx="5" fill="#94a3b8" stroke="#475569" stroke-width="1.8"/>
-              <rect x="716" y="199" width="52" height="50" rx="3" fill="#cbd5e1" opacity="0.55"/>
+              <rect x="708" y="193" width="66" height="62" rx="5" fill="#94a3b8" stroke="#475569" stroke-width="1.8"/>
+              <rect x="716" y="200" width="52" height="48" rx="3" fill="#cbd5e1" opacity="0.55"/>
               <text x="741" y="228" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a" font-family="ui-monospace, Consolas, monospace">USB-C</text>
 
-              <!-- Silkscreen corner numbers -->
-              <text x="530" y="168" font-size="8.5" fill="#94a3b8" font-family="ui-monospace, Consolas, monospace">21</text>
-              <text x="532" y="286" font-size="8.5" fill="#94a3b8" font-family="ui-monospace, Consolas, monospace">0</text>
-              <text x="714" y="281" font-size="8.5" fill="#f87171" font-weight="700" font-family="ui-monospace, Consolas, monospace">5V</text>
-
-              <!-- TOP ROW PINS: 21, 20, 10, 9(SCL), 8(SDA), 7, 6, 5 -->
+              <!-- TOP ROW PINS & INNER LABELS: 21, 20, 10, 9(SCL), 8(SDA), 7, 6, 5 -->
               <g font-family="ui-monospace, Consolas, monospace" font-size="10" font-weight="700" text-anchor="middle">
                 <circle cx="546" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
                 <circle cx="572" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
@@ -192,24 +188,24 @@ void setup() {
                 <circle cx="702" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
                 <circle cx="728" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
 
-                <text x="546" y="141" fill="#475569">21</text>
-                <text x="572" y="141" fill="#475569">20</text>
-                <text x="598" y="141" fill="#475569">10</text>
+                <text x="546" y="180" fill="#cbd5e1">21</text>
+                <text x="572" y="180" fill="#cbd5e1">20</text>
+                <text x="598" y="180" fill="#cbd5e1">10</text>
 
-                <rect x="613" y="129" width="22" height="15" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1"/>
-                <text x="624" y="140" fill="#115e59">9</text>
+                <rect x="613" y="169" width="22" height="15" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1"/>
+                <text x="624" y="180" fill="#115e59">9</text>
 
-                <rect x="639" y="129" width="22" height="15" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1"/>
-                <text x="650" y="140" fill="#115e59">8</text>
+                <rect x="639" y="169" width="22" height="15" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1"/>
+                <text x="650" y="180" fill="#115e59">8</text>
 
-                <text x="676" y="141" fill="#475569">7</text>
-                <text x="702" y="141" fill="#475569">6</text>
+                <text x="676" y="180" fill="#cbd5e1">7</text>
+                <text x="702" y="180" fill="#cbd5e1">6</text>
 
-                <rect x="717" y="129" width="22" height="15" rx="3" fill="#fef08a" stroke="#ca8a04" stroke-width="1"/>
-                <text x="728" y="140" fill="#854d0e">5</text>
+                <rect x="717" y="169" width="22" height="15" rx="3" fill="#fef08a" stroke="#ca8a04" stroke-width="1"/>
+                <text x="728" y="180" fill="#854d0e">5</text>
               </g>
 
-              <!-- BOTTOM ROW PINS: 0, 1, 2, 3, 4, 3V3, GND, 5V -->
+              <!-- BOTTOM ROW PINS & INNER LABELS: 0, 1, 2, 3, 4, 3V3, GND, 5V -->
               <g font-family="ui-monospace, Consolas, monospace" font-size="10" font-weight="700" text-anchor="middle">
                 <circle cx="546" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
                 <circle cx="572" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
@@ -220,25 +216,26 @@ void setup() {
                 <circle cx="702" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
                 <circle cx="728" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
 
-                <text x="546" y="314" fill="#475569">0</text>
-                <text x="572" y="314" fill="#475569">1</text>
-                <text x="598" y="314" fill="#475569">2</text>
-                <text x="624" y="314" fill="#475569">3</text>
+                <text x="546" y="274" fill="#cbd5e1">0</text>
+                <text x="572" y="274" fill="#cbd5e1">1</text>
+                <text x="598" y="274" fill="#cbd5e1">2</text>
+                <text x="624" y="274" fill="#cbd5e1">3</text>
 
-                <rect x="639" y="303" width="22" height="15" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
-                <text x="650" y="314" fill="#1e40af">4</text>
+                <rect x="640" y="263" width="20" height="15" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
+                <text x="650" y="274" fill="#1e40af">4</text>
 
-                <rect x="663" y="303" width="26" height="15" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>
-                <text x="676" y="314" fill="#991b1b" font-size="9.5">3V3</text>
+                <rect x="664" y="263" width="24" height="15" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>
+                <text x="676" y="274" fill="#991b1b" font-size="9">3V3</text>
 
-                <rect x="690" y="303" width="25" height="15" rx="3" fill="#e2e8f0" stroke="#334155" stroke-width="1"/>
-                <text x="702" y="314" fill="#0f172a" font-size="9.5">GND</text>
+                <rect x="690" y="263" width="24" height="15" rx="3" fill="#e2e8f0" stroke="#334155" stroke-width="1"/>
+                <text x="702" y="274" fill="#0f172a" font-size="9">GND</text>
 
-                <rect x="717" y="303" width="23" height="15" rx="3" fill="#fecaca" stroke="#b91c1c" stroke-width="1"/>
-                <text x="728" y="314" fill="#991b1b" font-size="9.5">5V</text>
+                <rect x="717" y="263" width="22" height="15" rx="3" fill="#fecaca" stroke="#b91c1c" stroke-width="1"/>
+                <text x="728" y="274" fill="#991b1b" font-size="9">5V</text>
               </g>
 
-              <text x="642" y="340" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e293b">ESP32-C3 SuperMini (앞면·칩 위쪽)</text>
+              <rect x="424" y="320" width="198" height="20" rx="4" fill="#eceff4"/>
+              <text x="523" y="334" text-anchor="middle" font-size="11" font-weight="700" fill="#1e293b">ESP32-C3 SuperMini (앞면·칩 위쪽)</text>
             </g>
 
             <!-- MODE A: DEFAULT I2C (GPIO 8=SDA, GPIO 9=SCL) -->
@@ -294,8 +291,8 @@ void setup() {
                 <path d="M 207 152 L 207 112 Q 207 102 217 102 L 320 102 Q 332 102 332 114 L 332 362 Q 332 374 344 374 L 638 374 Q 650 374 650 362 L 650 292" fill="none" stroke="#3b82f6" stroke-width="4.5" stroke-linecap="round"/>
                 <circle cx="207" cy="156" r="5" fill="#3b82f6" stroke="#0d1124" stroke-width="1.5"/>
                 <circle cx="650" cy="288" r="5" fill="#3b82f6" stroke="#0d1124" stroke-width="1.5"/>
-                <rect x="372" y="363" width="136" height="20" rx="10" fill="#172554" stroke="#3b82f6" stroke-width="1.2"/>
-                <text x="440" y="376.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#bfdbfe" font-family="ui-monospace, Consolas, monospace">SDA → GPIO 4 (파랑)</text>
+                <rect x="410" y="363" width="136" height="20" rx="10" fill="#172554" stroke="#3b82f6" stroke-width="1.2"/>
+                <text x="478" y="376.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#bfdbfe" font-family="ui-monospace, Consolas, monospace">SDA → GPIO 4 (파랑)</text>
               </g>
               <g class="c3-wire" data-wire="vdd">
                 <path d="M 147 152 L 147 86 Q 147 76 157 76 L 348 76 Q 360 76 360 88 L 360 390 Q 360 402 372 402 L 664 402 Q 676 402 676 390 L 676 292" fill="none" stroke="#eceff4" stroke-width="7.5" stroke-linecap="round"/>
