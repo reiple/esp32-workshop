@@ -14,7 +14,7 @@ ESP32 Toy 프로젝트의 2D 도트 RPG풍 포털입니다. **https://esp32.reid
 | **공방 일지** ▾ | 퀘스트 | 프로젝트별 제작 단계 체크리스트(이 브라우저에 저장), 준비물, 관련 수련, 결과물 영상 |
 | | 수련장 | Arduino IDE 설정부터 I2C 스캔, OLED, 큐브용 화면 반전, 터치 입력까지 예제 코드 |
 | | 월드맵 | 부품 수령과 퀘스트 진행도로 자동으로 열리는 챕터 지도 |
-| **도전 과제** ▾ | 첫번째 로봇 | 터치 표정 로봇 제작 가이드(`#robot`), 3D 조립 예상도(`#robot/model`), 배선(`#robot/wire`), 전체 예제(`#robot/code`), 서보 확장(`#robot/servo`). 본문은 `site/assets/js/robot.js`, 모델과 사진 출처는 `site/assets/js/robot-model.js`에서 관리 |
+| **도전 과제** ▾ | 첫번째 로봇 | 터치 표정 로봇 제작 가이드(`#robot`), 3D 조립 예상도(`#robot/model`), 배선(`#robot/wire`), ESP32-C3 SuperMini(HW-466AB) ↔ OLED 배선도(`#robot/supermini`), 전체 예제(`#robot/code`), 서보 확장(`#robot/servo`). 본문은 `site/assets/js/robot.js`, 모델과 사진 출처는 `site/assets/js/robot-model.js`, SuperMini 배선도는 `site/assets/js/robot-wiring.js`에서 관리 |
 | **주요 인물** | | 공방을 돕는 인물 소개. 3D 프린팅 장인 **Zoltas님**(케이스 출력 담당)의 상상 초상화, 소개, 특기, 맡긴 의뢰 목록 |
 | **갤러리** | | 작업 결과물 영상과 설명을 날짜별로. 퀘스트와 연결하면 퀘스트 카드에 "결과물 영상" 링크가 생김 |
 

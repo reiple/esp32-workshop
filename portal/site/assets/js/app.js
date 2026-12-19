@@ -641,7 +641,10 @@ ${LESSONS.map((l, i) => `
     hydrate(main);
     document.title = (id === 'home' ? '' : m.name + ' · ') + 'ESP32 Toy 도트 공방';
     if (id === 'inventory') drawInventory();
-    if (id === 'robot') window.mountRobotModel($('#robot-model'));
+    if (id === 'robot') {
+      window.mountRobotModel($('#robot-model'));
+      window.mountSuperMiniWiring($('#robot-supermini'));
+    }
 
     const target = id === 'robot' && sub ? $('#robot-' + CSS.escape(sub))
       : id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))

@@ -93,7 +93,7 @@ void loop() {
     <p>기본 눈 → 웃는 눈 → 졸린 눈 → 기본 눈. 길게 눌러도 한 번만 바뀌고 손을 뗐다 다시 대면 다음 표정으로 넘어갑니다.</p></div>
   </div>
   ${window.robotModel(ext)}
-  <div class="toc panel"><a href="#robot/model">3D · 조립 예상도</a>${steps.map(([id, name], i) => `<a href="#robot/${id}">0${i+1} · ${name}</a>`).join('')}</div>
+  <div class="toc panel"><a href="#robot/model">3D · 조립 예상도</a>${steps.map(([id, name], i) => `<a href="#robot/${id}">0${i+1} · ${name}</a>${id === 'wire' ? '<a href="#robot/supermini">C3 · SuperMini 배선도</a>' : ''}`).join('')}</div>
   ${section(0, `
     <h3>공방 보유품</h3>
     <ul>
@@ -125,7 +125,9 @@ void loop() {
       <table><caption>핀 이름 기준 배선표</caption><thead><tr><th>모듈</th><th>핀</th><th>ESP32</th></tr></thead>
       <tbody>${pins.map(row => `<tr>${row.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>
     </div>
-    <p>그림은 연결 관계만 보여 줍니다. 실제 핀 순서는 <a href="#pinout">배선도</a>와 기판 글씨를 대조하세요. OLED의 SCK는 I2C형에서 SCL, 터치의 OUT은 I/O에 해당합니다. 특히 VCC와 GND가 뒤바뀌지 않았는지 확인하세요.</p>`)}
+    <p>그림은 연결 관계만 보여 줍니다. 실제 핀 순서는 <a href="#pinout">배선도</a>와 기판 글씨를 대조하세요. OLED의 SCK는 I2C형에서 SCL, 터치의 OUT은 I/O에 해당합니다. 특히 VCC와 GND가 뒤바뀌지 않았는지 확인하세요.</p>
+    <p class="c3-wire-callout"><strong>ESP32-C3 SuperMini(HW-466AB)를 쓰시나요?</strong> DevKitC V4와 핀 배치·I2C 기본 핀이 다릅니다. 바로 아래 <a href="#robot/supermini">C3 · SuperMini ↔ 0.96" OLED 배선도</a>에서 앞면 기준 배선과 주의사항을 확인하세요.</p>`)}
+  ${window.robotSuperMiniWiring(esc)}
   ${section(2, `
     <ol>
       <li>${ext('https://www.arduino.cc/en/software/', 'Arduino IDE 2')}를 설치합니다. 환경설정의 추가 보드 매니저 URL에 아래 주소를 한 줄로 추가하세요.<br><code>https://espressif.github.io/arduino-esp32/package_esp32_index.json</code></li>
