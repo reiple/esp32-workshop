@@ -255,7 +255,8 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
       (!inv.quest || p.quests.includes(inv.quest)) &&
       (!q || [p.name, p.spec, p.note, p.source, T.categories[p.category]].join(' ').toLowerCase().includes(q)));
   }
-  function drawInventory() {
+  const inventoryHash = () => '#inventory' + (inv.status ? '/' + inv.status : inv.quest ? '/q-' + inv.quest : '');
+  function drawInventory(keepHash = false) {
     const list = filterParts(), grid = $('#inv-grid');
     if (!grid) return;
     $('#inv-count').textContent = `${list.length}개 항목 / 전체 ${T.parts.length}개`;
@@ -268,8 +269,10 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
 </button>`).join('') : '<p class="empty panel">조건에 맞는 부품이 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
     $$('.chip', document).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.status === inv.status)));
     hydrate(grid);
-    const hash = '#inventory' + (inv.status ? '/' + inv.status : inv.quest ? '/q-' + inv.quest : '');
-    if (location.hash !== hash) history.replaceState(null, '', hash);
+    if (!keepHash) {
+      const hash = inventoryHash();
+      if (location.hash !== hash) history.replaceState(null, '', hash);
+    }
   }
   function openItem(id) {
     const p = partById(id), dlg = $('#item-dialog');
@@ -296,7 +299,10 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   </div>
 </div>`;
     hydrate(dlg);
-    dlg.showModal();
+    delete dlg.dataset.navigating;
+    const itemHash = '#inventory/item-' + p.id;
+    if (location.hash !== itemHash) history.replaceState(null, '', itemHash);
+    if (!dlg.open) dlg.showModal();
   }
 
   /* ---------- 주요 인물 ---------- */
@@ -645,12 +651,25 @@ ${LESSONS.map((l, i) => `
     hydrate(main);
     document.title = (id === 'home' ? '' : m.name + ' · ') + 'ESP32 Toy 도트 공방';
     if (id === 'inventory') {
-      drawInventory();
-      if (sub && sub.startsWith('item-')) openItem(sub.slice(5));
+      const itemId = sub && sub.startsWith('item-') ? sub.slice(5) : '';
+      const hasDeepItem = Boolean(itemId && partById(itemId));
+      drawInventory(hasDeepItem);
+      const dlg = $('#item-dialog');
+      dlg?.addEventListener('close', () => {
+        if (!dlg.isConnected) return;
+        if (dlg.dataset.navigating) { delete dlg.dataset.navigating; return; }
+        if (main.dataset.page === 'inventory' && location.hash.startsWith('#inventory/item-')) {
+          history.replaceState(null, '', inventoryHash());
+        }
+      });
+      if (hasDeepItem) openItem(itemId);
     }
     if (id === 'robot') {
       window.mountRobotModel($('#robot-model'));
       window.mountSuperMiniWiring($('#robot-supermini'));
+    }
+    if (id === 'm5stack') {
+      window.mountM5Stack?.($('.m5stack', main));
     }
 
     const target = id === 'robot' && sub ? $('#robot-' + CSS.escape(sub))
@@ -666,7 +685,7 @@ ${LESSONS.map((l, i) => `
       target.focus({ preventScroll: true });
     } else {
       window.scrollTo(0, 0);
-      if (render.ready) $('h1', main)?.focus({ preventScroll: true });
+      if (render.ready && !$('#item-dialog')?.open) $('h1', main)?.focus({ preventScroll: true });
     }
     render.ready = true;
   }
@@ -757,7 +776,11 @@ ${LESSONS.map((l, i) => `
   /* 대화창 안에서 퀘스트 링크를 누르면 창을 닫고 이동 */
   document.addEventListener('click', e => {
     const a = e.target.closest('dialog a[href^="#"]');
-    if (a) a.closest('dialog').close();
+    if (a) {
+      const dlg = a.closest('dialog');
+      dlg.dataset.navigating = '1';
+      dlg.close();
+    }
   });
 
   let toastTimer;

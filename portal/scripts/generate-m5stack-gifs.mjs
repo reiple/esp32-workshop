@@ -1171,18 +1171,21 @@ window.SCENES = {
     frames: 32,
     delays: [20,16,16,16,14,14,16,18, 14,14,14,14,14,14,14,18, 16,16,16,16,16,18, 16,16,16,16,16,16,16,16,20,26],
     keyFrames: [1, 12, 18, 26],
+    stillFrame: 26,
     render: renderVoice
   },
   'pomodoro-soundboard': {
     frames: 32,
     delays: [24,18,16,16,16,16,16,16,16,16,16,20, 18,18,18,18,18,24, 18,16,16,18, 18,16,16,18, 18,18,18,18,20,26],
     keyFrames: [0, 14, 20, 28],
+    stillFrame: 4,
     render: renderPomodoro
   },
   'workshop-briefing': {
     frames: 32,
     delays: [22,16,16,16,16,16,16,16,18, 12,12,12, 16,16,16,16,16,16,16,16,16,20, 14,14,14,16, 18,18,18,18,22,26],
     keyFrames: [2, 15, 23, 28],
+    stillFrame: 15,
     render: renderBriefing
   }
 };
@@ -1197,6 +1200,12 @@ window.renderFrameB64 = function(sceneName, frameIdx) {
     bin += String.fromCharCode.apply(null, data.subarray(i, i + chunk));
   }
   return btoa(bin);
+};
+
+window.renderFramePngB64 = function(sceneName, frameIdx) {
+  const sc = window.SCENES[sceneName];
+  sc.render(frameIdx, sc.frames);
+  return canvas.toDataURL('image/png').split(',')[1];
 };
 
 window.renderDecodedGifSheetPng = async function(gifB64, keyFrames) {
@@ -1286,11 +1295,29 @@ async function main() {
     const fileUrl = 'file:///' + htmlPath.replace(/\\/g, '/');
     await send('Page.navigate', { url: fileUrl });
     await sleep(500);
-    await evaluate('document.fonts.ready');
+    // 캔버스만 있는 문서에서는 첫 fillText 전까지 @font-face 로드가 시작되지 않으므로 명시적으로 선로딩한다
+    const fontStatus = await evaluate(`(async () => {
+      const sample = 'STEP 1/4 Wi-Fi MIC SPK TOUCH 25:00 M5Stack CoreS3 SE 한글';
+      const [reg, bold] = await Promise.all([
+        document.fonts.load('400 14px Galmuri11', sample),
+        document.fonts.load('700 14px Galmuri11', sample)
+      ]);
+      await document.fonts.ready;
+      return {
+        regLoaded: reg.length > 0 && reg.every(f => f.status === 'loaded'),
+        boldLoaded: bold.length > 0 && bold.every(f => f.status === 'loaded'),
+        checkReg: document.fonts.check('400 14px Galmuri11', sample),
+        checkBold: document.fonts.check('700 14px Galmuri11', sample)
+      };
+    })()`);
+    if (!fontStatus.regLoaded || !fontStatus.boldLoaded || !fontStatus.checkReg || !fontStatus.checkBold) {
+      throw new Error('Galmuri11 웹폰트 로드 실패: ' + JSON.stringify(fontStatus));
+    }
+    console.log('웹폰트 선로딩 완료: Galmuri11 (400/700)');
 
     const sceneNames = await evaluate('Object.keys(window.SCENES)');
     for (const name of sceneNames) {
-      const meta = await evaluate(`({ frames: window.SCENES[${JSON.stringify(name)}].frames, delays: window.SCENES[${JSON.stringify(name)}].delays, keyFrames: window.SCENES[${JSON.stringify(name)}].keyFrames })`);
+      const meta = await evaluate(`({ frames: window.SCENES[${JSON.stringify(name)}].frames, delays: window.SCENES[${JSON.stringify(name)}].delays, keyFrames: window.SCENES[${JSON.stringify(name)}].keyFrames, stillFrame: window.SCENES[${JSON.stringify(name)}].stillFrame })`);
       const framesRgba = [];
       for (let i = 0; i < meta.frames; i++) {
         const b64 = await evaluate(`window.renderFrameB64(${JSON.stringify(name)}, ${i})`);
@@ -1300,6 +1327,12 @@ async function main() {
       const outPath = join(OUT_DIR, `${name}.gif`);
       writeFileSync(outPath, gifBuf);
       console.log(`생성 완료: ${name}.gif (${meta.frames}프레임, ${(gifBuf.length / 1024).toFixed(1)} KB)`);
+
+      const stillB64 = await evaluate(`window.renderFramePngB64(${JSON.stringify(name)}, ${meta.stillFrame})`);
+      const stillBuf = Buffer.from(stillB64, 'base64');
+      const stillPath = join(OUT_DIR, `${name}-still.png`);
+      writeFileSync(stillPath, stillBuf);
+      console.log(`정적 포스터 생성 완료: ${name}-still.png (프레임 #${meta.stillFrame}, ${(stillBuf.length / 1024).toFixed(1)} KB)`);
 
       if (SHOTS_DIR) {
         const res = await evaluate(`window.renderDecodedGifSheetPng(${JSON.stringify(gifBuf.toString('base64'))}, ${JSON.stringify(meta.keyFrames)})`);

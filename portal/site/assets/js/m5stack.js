@@ -52,6 +52,12 @@ window.m5stackChallenge = function (esc, ext, T) {
     }
   ];
 
+  const reducedMotion = Boolean(
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+
   const IDEAS = [
     {
       id: 'voice',
@@ -61,7 +67,9 @@ window.m5stackChallenge = function (esc, ext, T) {
       title: 'AI 음성 비서 로봇',
       subtitle: '데스크톱 보이스 컴패니언',
       gif: 'assets/img/m5stack/voice-companion.gif',
+      still: 'assets/img/m5stack/voice-companion-still.png',
       gifAlt: 'M5Stack CoreS3 SE 화면에서 AI 음성 비서 로봇이 대기, 터치 후 음성 듣기, 생각 중 로딩, 말풍선과 음파로 대답하는 4단계 순환 애니메이션',
+      stillAlt: 'M5Stack CoreS3 SE 화면에서 AI 음성 비서 로봇이 웃는 표정과 말풍선으로 대답하는 정적 미리보기',
       loopStages: ['대기(눈 깜빡임)', '터치 & 듣는 중(파형)', '생각 중(로딩)', '말하는 중(음파 · 표정)'],
       fun: '화면을 누르고 말하면(Push-to-Talk) Wi-Fi로 음성 인식·LLM 응답을 받아 스피커로 대답하면서 컬러 표정·음성 파형이 움직이는 책상 위 AI 봇입니다.',
       pointLabel: '차별점',
@@ -81,7 +89,9 @@ window.m5stackChallenge = function (esc, ext, T) {
       title: '데스크 포모도로 & 레트로 사운드보드',
       subtitle: '외부 서버 없이 CoreS3 SE 단독 구동',
       gif: 'assets/img/m5stack/pomodoro-soundboard.gif',
+      still: 'assets/img/m5stack/pomodoro-soundboard-still.png',
       gifAlt: 'M5Stack CoreS3 SE 화면에서 25분 포모도로 원형 타이머 카운트다운, 완료 알람 멜로디, 2x2 레트로 사운드보드 터치 패드와 박수 감지 토글이 순환하는 애니메이션',
+      stillAlt: 'M5Stack CoreS3 SE 화면에서 포모도로 원형 집중 타이머와 소음계, 박수 일시정지 안내를 보여 주는 정적 미리보기',
       loopStages: ['25:00 원형 카운트다운', '완료 알람 · 음표 펄스', '2×2 레트로 터치 패드', '박수 감지 토글'],
       fun: '2인치 터치 UI로 집중/휴식 타이머와 효과음 패드를 조작하고, 듀얼 마이크로 박수 소리 감지(타이머 시작/정지)나 책상 소음계까지 결합합니다.',
       pointLabel: '장점',
@@ -101,7 +111,9 @@ window.m5stackChallenge = function (esc, ext, T) {
       title: '공방 음성 브리핑 단말',
       subtitle: 'personal-server 알림 수신 · 터치 원격 응답',
       gif: 'assets/img/m5stack/workshop-briefing.gif',
+      still: 'assets/img/m5stack/workshop-briefing-still.png',
       gifAlt: 'M5Stack CoreS3 SE 화면에서 공방 서버 정상 대기 화면, 배포 완료 알림 카드 슬라이드 인과 음성 브리핑 파형, 터치 확인 및 완료 체크로 이어지는 애니메이션',
+      stillAlt: 'M5Stack CoreS3 SE 화면에서 배포 완료 알림 카드와 음성 브리핑 파형, 터치 확인 버튼을 보여 주는 정적 미리보기',
       loopStages: ['공방 상태 대기 화면', '알림 슬라이드 인', 'TTS 음성 브리핑', '터치 확인 → 완료 체크'],
       fun: 'personal-server 상태, 배포 완료, 봇 알림, 일정 리마인더가 들어오면 화면에 카드를 띄우고 알림음/음성으로 브리핑하며, 터치로 확인·원격 명령을 트리거합니다.',
       pointLabel: '차별점',
@@ -115,7 +127,11 @@ window.m5stackChallenge = function (esc, ext, T) {
     }
   ];
 
-  const renderIdea = idea => `
+  const renderIdea = idea => {
+    const paused = reducedMotion;
+    const actionLabel = paused ? '애니메이션 재생' : '애니메이션 정지';
+    const stateLabel = paused ? '정지됨 · 움직임 줄이기' : '애니메이션 재생 중';
+    return `
 <article class="panel m5-idea c-${idea.badgeColor}" id="m5stack-${esc(idea.id)}" tabindex="-1">
   <div class="m5-idea-head">
     <div>
@@ -126,9 +142,13 @@ window.m5stackChallenge = function (esc, ext, T) {
   </div>
 
   <div class="m5-idea-grid">
-    <figure class="m5-gif-wrap">
+    <figure class="m5-gif-wrap${paused ? ' is-paused' : ''}" data-m5-preview="${esc(idea.id)}">
       <div class="m5-gif-screen">
-        <img src="${esc(idea.gif)}" width="480" height="360" loading="eager" alt="${esc(idea.gifAlt)}">
+        <img id="m5-gif-${esc(idea.id)}" src="${esc(paused ? idea.still : idea.gif)}" data-gif="${esc(idea.gif)}" data-still="${esc(idea.still)}" data-alt-play="${esc(idea.gifAlt)}" data-alt-still="${esc(idea.stillAlt)}" width="480" height="360" loading="eager" alt="${esc(paused ? idea.stillAlt : idea.gifAlt)}">
+      </div>
+      <div class="m5-gif-bar">
+        <span class="m5-gif-state" data-m5-state aria-live="polite">${esc(stateLabel)}</span>
+        <button type="button" class="m5-gif-toggle" data-m5-toggle data-title="${esc(idea.title)}" aria-controls="m5-gif-${esc(idea.id)}" aria-pressed="${paused ? 'true' : 'false'}" aria-label="${esc(idea.title)} ${esc(actionLabel)}"><span class="m5-gif-icon" aria-hidden="true">${paused ? '▶' : '■'}</span> <span data-m5-toggle-text>${esc(actionLabel)}</span></button>
       </div>
       <figcaption class="m5-stages" aria-label="예상 동작 순환 단계">
         ${idea.loopStages.map((st, idx) => `<span class="m5-stage"><em>${idx + 1}</em>${esc(st)}</span>`).join('')}
@@ -154,6 +174,7 @@ window.m5stackChallenge = function (esc, ext, T) {
     </div>
   </div>
 </article>`;
+  };
 
   return `<div class="m5stack">
   <section class="panel m5-board" id="m5stack-spec" tabindex="-1">
@@ -206,4 +227,64 @@ window.m5stackChallenge = function (esc, ext, T) {
     </ul>
   </section>
 </div>`;
+};
+
+window.mountM5Stack = function (root) {
+  if (!root) return;
+  const mq = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+  function applyState(wrap, paused, viaReducedMotion = false) {
+    const img = wrap.querySelector('img[data-gif][data-still]');
+    const btn = wrap.querySelector('[data-m5-toggle]');
+    const icon = wrap.querySelector('.m5-gif-icon');
+    const text = wrap.querySelector('[data-m5-toggle-text]');
+    const state = wrap.querySelector('[data-m5-state]');
+    if (!img || !btn) return;
+
+    const targetSrc = paused ? img.dataset.still : img.dataset.gif;
+    if (img.getAttribute('src') !== targetSrc) img.setAttribute('src', targetSrc);
+    img.alt = paused ? (img.dataset.altStill || img.alt) : (img.dataset.altPlay || img.alt);
+    wrap.classList.toggle('is-paused', paused);
+
+    const title = btn.dataset.title || '';
+    const actionLabel = paused ? '애니메이션 재생' : '애니메이션 정지';
+    btn.setAttribute('aria-pressed', String(paused));
+    btn.setAttribute('aria-label', title ? `${title} ${actionLabel}` : actionLabel);
+    if (icon) icon.textContent = paused ? '▶' : '■';
+    if (text) text.textContent = actionLabel;
+    if (state) {
+      state.textContent = paused
+        ? (viaReducedMotion ? '정지됨 · 움직임 줄이기' : '정지됨 · 정적 프레임')
+        : '애니메이션 재생 중';
+    }
+  }
+
+  root.querySelectorAll('[data-m5-preview]').forEach(wrap => {
+    const btn = wrap.querySelector('[data-m5-toggle]');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      const currentlyPaused = btn.getAttribute('aria-pressed') === 'true';
+      wrap.dataset.userToggled = '1';
+      applyState(wrap, !currentlyPaused, false);
+    });
+  });
+
+  if (mq && typeof mq.addEventListener === 'function') {
+    const onChange = e => {
+      if (!root.isConnected) {
+        mq.removeEventListener('change', onChange);
+        return;
+      }
+      root.querySelectorAll('[data-m5-preview]').forEach(wrap => {
+        if (e.matches) {
+          applyState(wrap, true, true);
+        } else if (!wrap.dataset.userToggled) {
+          applyState(wrap, false, false);
+        }
+      });
+    };
+    mq.addEventListener('change', onChange);
+  }
 };
