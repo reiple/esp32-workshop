@@ -70,7 +70,7 @@ server=$(curl -sS -D - -o /dev/null "$BASE/" | grep -i '^server:' | tr -d '\r')
 if [[ "$server" =~ [0-9] ]]; then echo "FAIL 서버 버전 노출: $server"; fail=1; else echo "ok   서버 버전 숨김 ($server)"; fi
 
 body=$(curl -sS "$BASE/")
-for f in assets/js/data.js assets/js/pixel.js assets/js/guard.js assets/js/app.js assets/css/portal.css; do
+for f in assets/js/data.js assets/js/pixel.js assets/js/guard.js assets/js/robot.js assets/js/app.js assets/css/portal.css; do
   grep -q "$f" <<<"$body" || { echo "FAIL index.html이 $f 를 불러오지 않음"; fail=1; }
 done
 

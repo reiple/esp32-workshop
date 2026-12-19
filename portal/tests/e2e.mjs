@@ -98,7 +98,7 @@ try {
     throw Object.assign(new Error('done'), { done: true });
   }
 
-  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery'];
+  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot'];
   for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['mobile', 390, 844, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
     await go('#home', true);
@@ -221,10 +221,25 @@ try {
   // 상단 펼침 메뉴
   await go('#home', true);
   const navTop = await evaluate(`[...document.querySelectorAll('#nav .nav-top > li > .top-link')].map(e => e.textContent.replace('▾', '').trim())`);
-  check('상단 메뉴 4개 (작업실 · 공방 일지 · 주요 인물 · 갤러리)', navTop.join(',') === '작업실,공방 일지,주요 인물,갤러리', navTop.join(','));
+  check('상단 메뉴 5개', navTop.join(',') === '작업실,공방 일지,도전 과제,주요 인물,갤러리', navTop.join(','));
   const subs = await evaluate(`[...document.querySelectorAll('#nav .sub')].map(u => [...u.querySelectorAll('a')].map(a => a.dataset.route).join(','))`);
   check('작업실 하위: 홈·부품창고·배선도·개발일지·자료실 / 공방 일지 하위: 퀘스트·수련장·월드맵',
-    subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap', subs.join(' | '));
+    subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot', subs.join(' | '));
+  check('도전 과제 첫 항목에 초점', await evaluate(`(() => {
+    document.querySelector('[aria-controls="sub-challenges"]')?.click();
+    return document.activeElement.matches('#sub-challenges a') && document.activeElement.textContent === '첫번째 로봇';
+  })()`));
+  await go('#robot', true);
+  check('첫번째 로봇 직접 링크와 배선표', await evaluate(`document.querySelector('main h1').textContent === '첫번째 로봇' && document.querySelectorAll('main tbody tr').length === 7`));
+  check('전체 스케치 복사', await evaluate(`(async () => {
+    let copied;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+    document.querySelector('[data-copy="robot-code"]')?.click();
+    await Promise.resolve();
+    delete navigator.clipboard;
+    return copied?.includes('void setup()') && copied.includes('void loop()') && copied === document.querySelector('#robot-code pre code').textContent;
+  })()`));
+  await go('#home');
   await evaluate(`document.querySelector('[aria-controls="sub-workshop"]').click()`);
   await sleep(150);
   check('그룹 버튼을 누르면 하위 메뉴가 열리고 첫 항목에 초점', await evaluate(`(() => { const b = document.querySelector('[aria-controls="sub-workshop"]'); return b.getAttribute('aria-expanded') === 'true' && !document.querySelector('#sub-workshop').hidden && document.activeElement === document.querySelector('#sub-workshop a'); })()`) === true);
@@ -295,6 +310,14 @@ try {
   await sleep(150);
   check('모바일 하위 메뉴가 화면 안에 펼쳐짐', await evaluate(`(() => { const r = document.querySelector('#sub-workshop').getBoundingClientRect(); return r.width > 300 && r.left >= 0 && r.right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth; })()`) === true);
   await shot('mobile-nav-open');
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: true });
+  await evaluate(`document.querySelector('[aria-controls="sub-challenges"]').click()`);
+  await shot('mobile-challenges');
+  await evaluate(`document.querySelector('#sub-challenges a').click()`);
+  await sleep(250);
+  check('320px 도전 과제 메뉴 이동과 가로 폭', await evaluate(`location.hash === '#robot' && document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sub-challenges').hidden`));
+  await go('#robot/wire');
+  check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
   await stopG();
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 
