@@ -179,8 +179,6 @@ summary { cursor: pointer; font-family: var(--pixel); color: var(--mint); font-s
   box-shadow: 0 0 0 2px var(--line);
 }
 .photo-frame img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
-.photo-frame.placeholder { background: var(--bg); }
-.photo-frame canvas { width: min(60%, 80px); aspect-ratio: 1; height: auto; }
 /* 720×1280 공방 포스터의 각 부품 영역 */
 .photo-frame img.devkit { width: 180%; height: auto; left: -62%; top: -209%; }
 .photo-frame img.oled { width: 280%; height: auto; left: -13%; top: -260%; }
@@ -190,6 +188,7 @@ summary { cursor: pointer; font-family: var(--pixel); color: var(--mint); font-s
 .slot .part-photo { min-height: 136px; align-content: center; }
 .dialog-body .part-photo { margin: 12px 0; }
 .dialog-body .photo-frame { width: min(100%, 256px); }
+.dialog-body .photo-frame.thumb { max-width: 160px; }
 .dialog-body .missing { aspect-ratio: auto; padding: 10px; }
 .photo-info { font-size: 14px; text-align: center; color: var(--muted); }
 .photo-info a { display: inline-block; }
