@@ -9,6 +9,7 @@
   const ext = (url, label) => `<a class="ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span></a>`;
 
   const MENUS = [
+    { id: 'robot', name: '첫번째 로봇', en: 'CHALLENGE 01', desc: '터치로 표정을 바꾸는 탁상 로봇' },
     { id: 'home', name: '작업실', en: 'HOME', desc: '오늘의 퀘스트와 공방 현황' },
     { id: 'quests', name: '퀘스트', en: 'QUESTS', desc: '프로젝트별 제작 단계와 준비물' },
     { id: 'inventory', name: '부품창고', en: 'INVENTORY', desc: '보유 · 배송 대기 · 출력 요청 부품' },
@@ -25,6 +26,7 @@
   const NAV = [
     { group: 'workshop', name: '작업실', icon: 'home', items: ['home', 'inventory', 'pinout', 'log', 'links'] },
     { group: 'journal', name: '공방 일지', icon: 'journal', items: ['quests', 'guides', 'roadmap'] },
+    { group: 'challenges', name: '도전 과제', icon: 'robot', items: ['robot'] },
     { route: 'people' },
     { route: 'gallery' }
   ];
@@ -557,7 +559,10 @@ ${LESSONS.map((l, i) => `
   }
 
   /* ---------- 라우터와 그리기 ---------- */
-  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery };
+  function robot() {
+    return pageHead(menu('robot'), menu('robot').desc) + window.robotGuide(esc, ext);
+  }
+  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot };
   const main = $('#main');
 
   function hydrate(root = document) {
@@ -581,8 +586,10 @@ ${LESSONS.map((l, i) => `
     hydrate(main);
     document.title = (id === 'home' ? '' : m.name + ' · ') + 'ESP32 Toy 도트 공방';
     if (id === 'inventory') drawInventory();
+    if (id === 'robot') window.mountRobotModel($('#robot-model'));
 
-    const target = id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))
+    const target = id === 'robot' && sub ? $('#robot-' + CSS.escape(sub))
+      : id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))
       : id === 'guides' && sub ? $('#lesson-' + CSS.escape(sub))
       : id === 'people' && sub ? $('#person-' + CSS.escape(sub))
       : id === 'gallery' && sub ? $('#shot-' + CSS.escape(sub)) : null;
