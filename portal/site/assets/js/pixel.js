@@ -46,6 +46,7 @@
     people: ['..kkkkkk..', '.krrrrrrk.', '.kffffffk.', '.kfkffkfk.', '.kffffffk.', '.kffeeffk.', '..kkkkkk..', '.kuubbuuk.', 'kuuubbuuuk', 'kkkkkkkkkk'],
     robot: ['....yy....', '....ss....', '.wwwwwwww.', 'wkkkkkkkkw', 'wkkckkckkw', 'wkkckkckkw', 'wkkkkkkkkw', '.wwwwwwww.', '...ssss...', '..aaaaaa..'],
     m5stack: ['.ssssssss.', 'skkkkkkkks', 'skkcccckks', 'skcaaaacks', 'skccyyccks', 'skkcccckks', 'skkkkkkkks', 'skkckkckks', 'skkkkkkkks', '.ssssssss.'],
+    openglass: ['..........', '..........', '.kk...kk..', 'kcck.kcckk', 'kcwkkkwckk', 'kcck.kcckk', '.kk...kk..', '..........', '..........', '..........'],
     journal: ['.kkkkkkkk.', 'kvvvvvvvwk', 'kvyyyyvvwk', 'kvvvvvvvwk', 'kvyyyvvvwk', 'kvvvvvvvwk', 'kvyyyyvvwk', 'kvvvvvvvwk', 'kkkkkkkkwk', '.kkkkkkkk.'],
     gallery: ['kkkkkkkkkk', 'kwkwkwkwkk', 'kkkkkkkkkk', 'kaaayaaaak', 'kaaayyaaak', 'kaaayyyaak', 'kaaayyaaak', 'kaaayaaaak', 'kkkkkkkkkk', 'kwkwkwkwkk'],
     links: ['....kk....', '...kcck...', '..kcwcck..', '.kccwccck.', 'kcccccccck', '.kcccccck.', '..kcccck..', '...kcck...', '....kk....', '..........']

@@ -176,7 +176,7 @@ try {
 
   // 호스트 OS의 '애니메이션 끄기' 설정에 영향받지 않도록 기본 경로 테스트는 no-preference로 고정한다
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot', 'm5stack'];
+  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot', 'm5stack', 'openglass'];
   for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['mobile', 390, 844, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
     await go('#home', true);
@@ -322,8 +322,8 @@ try {
   const navTop = await evaluate(`[...document.querySelectorAll('#nav .nav-top > li > .top-link')].map(e => e.textContent.replace('▾', '').trim())`);
   check('상단 메뉴 5개', navTop.join(',') === '작업실,공방 일지,도전 과제,주요 인물,갤러리', navTop.join(','));
   const subs = await evaluate(`[...document.querySelectorAll('#nav .sub')].map(u => [...u.querySelectorAll('a')].map(a => a.dataset.route).join(','))`);
-  check('작업실 하위: 홈·부품창고·배선도·개발일지·자료실 / 공방 일지 하위: 퀘스트·수련장·월드맵 / 도전 과제 하위: 첫번째 로봇·M5Stack 도전',
-    subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot,m5stack', subs.join(' | '));
+  check('작업실 하위: 홈·부품창고·배선도·개발일지·자료실 / 공방 일지 하위: 퀘스트·수련장·월드맵 / 도전 과제 하위: 첫번째 로봇·M5Stack·OpenGlass',
+    subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot,m5stack,openglass', subs.join(' | '));
   check('홈 공방 메뉴에 M5Stack 도전 타일과 픽셀 아이콘 표시', await evaluate(`(() => {
     const a = document.querySelector('.tiles a[href="#m5stack"]');
     const c = a?.querySelector('canvas[data-menu="m5stack"]');
@@ -335,6 +335,17 @@ try {
   })()`));
   await go('#robot', true);
   check('첫번째 로봇 직접 링크와 배선표', await evaluate(`document.querySelector('main h1').textContent === '첫번째 로봇' && document.querySelectorAll('#robot-wire tbody tr').length === 7`));
+  await go('#home', true);
+  check('OpenGlass 홈 카드와 도전 과제 메뉴 링크', await evaluate(`
+    Boolean(document.querySelector('.tiles a[href="#openglass"] canvas[data-menu="openglass"]')) &&
+    Boolean(document.querySelector('#sub-challenges a[href="#openglass"]'))`));
+  await evaluate(`document.querySelector('.tiles a[href="#openglass"]').click()`);
+  await sleep(150);
+  check('OpenGlass 홈 카드에서 다섯 단계로 진입', await evaluate(`
+    location.hash === '#openglass' &&
+    document.querySelector('#sub-challenges a[aria-current="page"]')?.hash === '#openglass' &&
+    document.querySelectorAll('.openglass section').length === 5 &&
+    Boolean(document.querySelector('a[href="https://storage.googleapis.com/scott-misc/openglass_case.stl"]'))`));
   await go('#robot/supermini');
   const c3Def = await evaluate(`(() => {
     const root = document.querySelector('#robot-supermini');
@@ -699,6 +710,12 @@ try {
   await evaluate(`document.querySelector('#sub-challenges a').click()`);
   await sleep(250);
   check('320px 도전 과제 메뉴 이동과 가로 폭', await evaluate(`location.hash === '#robot' && document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sub-challenges').hidden`));
+  await go('#openglass', true);
+  await shot('mobile-320-openglass');
+  await evaluate(`document.querySelector('.openglass a[href="#openglass/photo"]').click()`);
+  await sleep(150);
+  check('320px OpenGlass 단계 바로가기 초점과 가로 폭', await evaluate(`
+    document.activeElement.id === 'openglass-photo' && document.documentElement.scrollWidth <= innerWidth`));
   await go('#m5stack', true);
   check('320px M5Stack 도전 가로 넘침 없음', await evaluate(`document.querySelector('main h1')?.textContent === 'M5Stack 도전' && document.documentElement.scrollWidth <= innerWidth`));
   await shot('mobile-320-m5stack');
