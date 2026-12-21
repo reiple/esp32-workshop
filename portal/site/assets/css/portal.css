@@ -599,6 +599,15 @@ main[data-page="robot"] { max-width: 920px; }
 }
 @media (max-width: 640px) { .shot { padding: 14px; } }
 
+.openglass { display: grid; gap: 22px; }
+.openglass .panel { min-width: 0; scroll-margin-top: 90px; overflow-wrap: anywhere; }
+.openglass h3 { margin-top: 18px; }
+.openglass ul, .openglass ol { padding-left: 1.5em; }
+.openglass li { margin-block: 8px; }
+.openglass pre { overflow-x: auto; }
+.openglass pre code { padding: 0; }
+.openglass .fine { margin-inline: 0; }
+
 /* ---------- M5Stack 도전 (CHALLENGE 02) ---------- */
 .m5stack { display: flex; flex-direction: column; gap: 22px; }
 .m5-board { scroll-margin-top: 90px; }

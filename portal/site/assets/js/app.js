@@ -11,6 +11,7 @@
   const MENUS = [
     { id: 'robot', name: '첫번째 로봇', en: 'CHALLENGE 01', desc: '터치로 표정을 바꾸는 탁상 로봇' },
     { id: 'm5stack', name: 'M5Stack 도전', en: 'CHALLENGE 02', desc: 'CoreS3 SE 음성·터치 프로젝트 3선' },
+    { id: 'openglass', name: 'OpenGlass AI 안경 클립', en: 'CHALLENGE 03', desc: '안경 옆 카메라로 찍고 iPhone 이어폰으로 답 듣기' },
     { id: 'home', name: '작업실', en: 'HOME', desc: '오늘의 퀘스트와 공방 현황' },
     { id: 'quests', name: '퀘스트', en: 'QUESTS', desc: '프로젝트별 제작 단계와 준비물' },
     { id: 'inventory', name: '부품창고', en: 'INVENTORY', desc: '보유 · 배송 대기 · 출력 요청 부품' },
@@ -27,7 +28,7 @@
   const NAV = [
     { group: 'workshop', name: '작업실', icon: 'home', items: ['home', 'inventory', 'pinout', 'log', 'links'] },
     { group: 'journal', name: '공방 일지', icon: 'journal', items: ['quests', 'guides', 'roadmap'] },
-    { group: 'challenges', name: '도전 과제', icon: 'robot', items: ['robot', 'm5stack'] },
+    { group: 'challenges', name: '도전 과제', icon: 'robot', items: ['robot', 'm5stack', 'openglass'] },
     { route: 'people' },
     { route: 'gallery' }
   ];
@@ -627,7 +628,10 @@ ${LESSONS.map((l, i) => `
   function m5stack() {
     return pageHead(menu('m5stack'), 'M5Stack CoreS3 SE 전용 도전 과제입니다. 납땜 없이 컬러 터치·듀얼 마이크·1W 스피커로 만들 수 있는 3가지 프로젝트와 예상 동작을 정리했습니다.') + window.m5stackChallenge(esc, ext, T);
   }
-  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot, m5stack };
+  function openglass() {
+    return pageHead(menu('openglass'), '평소 쓰는 안경에 XIAO ESP32-S3 Sense를 달아 눈앞을 찍습니다. 사진을 보고 AI가 답하면 iPhone에 연결한 이어폰으로 한국어 답을 듣습니다.') + window.openGlassChallenge(ext);
+  }
+  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot, m5stack, openglass };
   const main = $('#main');
 
   function hydrate(root = document) {
@@ -674,6 +678,7 @@ ${LESSONS.map((l, i) => `
 
     const target = id === 'robot' && sub ? $('#robot-' + CSS.escape(sub))
       : id === 'm5stack' && sub ? $('#m5stack-' + CSS.escape(sub))
+      : id === 'openglass' && sub ? $('#openglass-' + CSS.escape(sub))
       : id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))
       : id === 'guides' && sub ? $('#lesson-' + CSS.escape(sub))
       : id === 'people' && sub ? $('#person-' + CSS.escape(sub))
