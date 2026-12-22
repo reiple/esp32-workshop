@@ -21,7 +21,7 @@
     { id: 'roadmap', name: '월드맵', en: 'ROADMAP', desc: '챕터별 진행 지도' },
     { id: 'log', name: '개발일지', en: 'CHANGELOG', desc: '주문 · 수령 · 작업 기록' },
     { id: 'links', name: '자료실', en: 'LINKS', desc: '공식 문서와 라이브러리' },
-    { id: 'gallery', name: '갤러리', en: 'GALLERY', desc: '날짜별 작업 결과물 영상' }
+    { id: 'gallery', name: '갤러리', en: 'GALLERY', desc: '날짜별 작업 결과물 사진과 영상' }
   ];
   const menu = id => MENUS.find(m => m.id === id);
   /* 상단 메뉴: 그룹(펼침 메뉴)과 단독 메뉴 */
@@ -158,7 +158,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   </details>
   ${parts.filter(x => x.status === 'printing' && crafter(x)).map(x => `<p class="fine npc-note">${esc(x.name)}: <a href="#people/${esc(crafter(x).id)}">${esc(crafter(x).name)}</a>께 출력 의뢰 중</p>`).join('')}
   ${q.guide ? `<a class="more block" href="#guides/${q.guide}">관련 수련 보기 →</a>` : ''}
-  ${(() => { const g = T.gallery.filter(x => x.quest === q.id); return g.length ? `<a class="more block" href="#gallery/${esc(g[0].id)}">결과물 영상 ${g.length}개 보기 →</a>` : ''; })()}
+  ${(() => { const g = T.gallery.filter(x => x.quest === q.id); return g.length ? `<a class="more block" href="#gallery/${esc(g[0].id)}">결과물 ${g.length}개 보기 →</a>` : ''; })()}
 </article>`;
   }
   function quests(sub) {
@@ -371,25 +371,28 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     return `
 <article class="panel shot${g.orientation === 'portrait' ? ' tall' : ''}" id="shot-${esc(g.id)}" tabindex="-1">
   <div class="screen">
-    <video controls playsinline preload="none" src="media/${esc(g.video)}"${g.poster ? ` poster="media/${esc(g.poster)}"` : ''} aria-label="${esc(g.title)} 영상"></video>
+    ${g.image
+      ? `<img src="media/${esc(g.image)}" alt="${esc(g.title)}" decoding="async">`
+      : `<video controls playsinline preload="none" src="media/${esc(g.video)}"${g.poster ? ` poster="media/${esc(g.poster)}"` : ''} aria-label="${esc(g.title)} 영상"></video>`}
   </div>
   <div class="shot-info">
     <p class="eyebrow">${q ? `QUEST · ${esc(q.name)}` : 'RESULT'}${g.seconds ? ` · ${runtime(g.seconds)}` : ''}</p>
     <h3>${esc(g.title)}</h3>
     ${g.desc ? g.desc.split(/\n{2,}/).map(t => `<p>${esc(t)}</p>`).join('') : ''}
+    ${g.image ? `<p><a class="more" href="media/${esc(g.image)}" aria-label="${esc(g.title)} 사진 크게 보기">사진 크게 보기 →</a></p>` : ''}
     ${q ? `<a class="more" href="#quests/${esc(q.id)}">퀘스트 보기 →</a>` : ''}
   </div>
 </article>`;
   }
   function gallery() {
     const days = [...new Set(T.gallery.map(g => g.date))];
-    return pageHead(menu('gallery'), '작업 결과물을 날짜별로 모았습니다. 영상은 누르면 재생됩니다.') + (days.length
+    return pageHead(menu('gallery'), '작업 결과물을 날짜별로 모았습니다.') + (days.length
       ? days.map(d => `
 <section class="gallery-day">
   <h2 class="day-head"><span class="date">${dayLabel(d)}</span><small>${T.gallery.filter(g => g.date === d).length}개</small></h2>
   ${T.gallery.filter(g => g.date === d).map(shotCard).join('')}
 </section>`).join('')
-      : `<article class="panel empty"><h2>아직 올린 결과물이 없습니다</h2><p>완성한 작업의 영상을 올리면 날짜별로 이곳에 쌓입니다.</p></article>`);
+      : `<article class="panel empty"><h2>아직 올린 결과물이 없습니다</h2></article>`);
   }
 
   /* ---------- 배선도 ---------- */

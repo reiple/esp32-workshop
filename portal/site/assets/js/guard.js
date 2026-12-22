@@ -38,7 +38,7 @@
   window.PartGuard = { clean, cleanAll };
 
   /* 갤러리 목록(media/gallery.json, deploy/gallery.sh 가 씀) 검사.
-     항목마다 따로 검사해 틀린 항목만 버린다. 파일 이름은 media/ 안의 영상·포스터만 가리키게 제한한다. */
+     항목마다 따로 검사해 틀린 항목만 버린다. 파일 이름은 media/ 바로 아래로 제한한다. */
   const GID_RE = /^[a-z0-9][a-z0-9-]{0,60}$/;
   const FILE_RE = ext => new RegExp(`^[a-z0-9][a-z0-9-]{0,80}\\.${ext}$`);
   const realDate = s => isStr(s) && DATE_RE.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z')) &&
@@ -46,11 +46,17 @@
   function cleanShot(g, T) {
     if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
     if (!isStr(g.id) || !GID_RE.test(g.id) || !realDate(g.date) || !isStr(g.title) || !g.title.trim() || g.title.length > 80) return null;
-    if (!isStr(g.video) || !FILE_RE('mp4').test(g.video)) return null;
-    const out = { id: g.id, date: g.date, title: g.title, video: g.video, desc: isStr(g.desc) ? g.desc.slice(0, 2000) : '' };
-    if (isStr(g.poster) && FILE_RE('jpg').test(g.poster)) out.poster = g.poster;
+    const out = { id: g.id, date: g.date, title: g.title, desc: isStr(g.desc) ? g.desc.slice(0, 2000) : '' };
+    if (Object.hasOwn(g, 'image')) {
+      if (!isStr(g.image) || !FILE_RE('jpg').test(g.image) || ['video', 'poster', 'seconds'].some(k => Object.hasOwn(g, k))) return null;
+      out.image = g.image;
+    } else {
+      if (!isStr(g.video) || !FILE_RE('mp4').test(g.video)) return null;
+      out.video = g.video;
+      if (isStr(g.poster) && FILE_RE('jpg').test(g.poster)) out.poster = g.poster;
+      if (Number.isInteger(g.seconds) && g.seconds > 0 && g.seconds < 36000) out.seconds = g.seconds;
+    }
     if (isStr(g.quest) && T.quests.some(q => q.id === g.quest)) out.quest = g.quest;
-    if (Number.isInteger(g.seconds) && g.seconds > 0 && g.seconds < 36000) out.seconds = g.seconds;
     if (g.orientation === 'portrait' || g.orientation === 'landscape') out.orientation = g.orientation;
     return out;
   }

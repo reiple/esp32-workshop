@@ -5,7 +5,7 @@
 //   node gallery-json.mjs <현재 목록|-> -           list
 // "-" 는 서버에 목록 파일이 아직 없다는 뜻이다(처음). 목록 파일이 있는데 읽을 수 없거나
 // 형식이 틀리면(빈 파일, 깨진 JSON, 검사기가 버릴 항목, 겹치는 id) 아무것도 쓰지 않고 멈춘다.
-// 출력 폴더에 gallery.json 과 delete.list(예전 목록에만 있던 영상·포스터 이름)를 쓴다.
+// 출력 폴더에 gallery.json 과 delete.list(예전 목록에만 있던 미디어 이름)를 쓴다.
 // 포털과 같은 검사기(site/assets/js/guard.js)를 쓴다.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,24 +33,25 @@ if (src && src !== '-') {
   }
   items = doc.items;
 }
-const refs = list => new Set(list.flatMap(g => [g.video, g.poster].filter(Boolean)));
+const files = g => [g.video, g.poster, g.image].filter(Boolean);
+const refs = list => new Set(list.flatMap(files));
 const before = refs(items);
 const find = id => items.findIndex(g => g.id === id);
 
 if (op === 'list') {
   if (!items.length) console.log('(비어 있음)');
-  for (const g of items) console.log(`${g.date}  ${g.id.padEnd(28)} ${g.title}${g.quest ? `  [${g.quest}]` : ''}  ${g.video}`);
+  for (const g of items) console.log(`${g.date}  ${g.id.padEnd(28)} ${g.title}${g.quest ? `  [${g.quest}]` : ''}  ${g.image || g.video}`);
   process.exit(0);
 } else if (op === 'add') {
   const g = check(JSON.parse(a1));
-  if (find(g.id) >= 0) fail(`id "${g.id}" 가 이미 있습니다. 내용은 edit, 영상은 remove 후 add`);
-  if (before.has(g.video) || (g.poster && before.has(g.poster))) fail('같은 파일 이름이 이미 목록에 있습니다');
+  if (find(g.id) >= 0) fail(`id "${g.id}" 가 이미 있습니다. 설명을 바꾸려면 edit 를 사용하세요`);
+  if (files(g).some(f => before.has(f))) fail('같은 파일 이름이 이미 목록에 있습니다');
   items.push(g);
 } else if (op === 'edit') {
   const i = find(a1);
   if (i < 0) fail(`id "${a1}" 가 없습니다`);
   const patch = JSON.parse(a2);
-  for (const k of ['id', 'video', 'poster']) if (k in patch) fail(`${k} 는 바꿀 수 없습니다`);
+  for (const k of ['id', 'video', 'poster', 'image']) if (k in patch) fail(`${k} 는 바꿀 수 없습니다`);
   const next = { ...items[i], ...patch };
   for (const [k, v] of Object.entries(patch)) if (v === '' || v === null) delete next[k];
   items[i] = check(next);
