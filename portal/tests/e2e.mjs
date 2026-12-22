@@ -286,11 +286,19 @@ try {
   check('없는 인물 주소는 오류 없이 인물 목록 표시', await evaluate(`document.querySelector('main h1')?.textContent === '주요 인물' && !!document.querySelector('.person')`) === true);
 
   // parts.json 은 신뢰하지 않는다: 응답을 가로채 악성·이상 값을 넣어 본다
-  const serve = async (body, pattern = '*/data/parts.json*') => {
-    const onPause = async m => { if (m.method === 'Fetch.requestPaused') await send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200,
-      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }); };
+  const serve = async (body, pattern = '*/data/parts.json*', photoPath) => {
+    const onPause = async m => {
+      if (m.method !== 'Fetch.requestPaused') return;
+      const { request, requestId } = m.params;
+      if (photoPath && request.url.endsWith(photoPath)) {
+        await send('Fetch.continueRequest', { requestId, url: BASE + '/assets/parts/oled-btn.webp' });
+      } else {
+        await send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+          body: Buffer.from(JSON.stringify(body)).toString('base64') });
+      }
+    };
     listeners.push(onPause);
-    await send('Fetch.enable', { patterns: [{ urlPattern: pattern }] });
+    await send('Fetch.enable', { patterns: [pattern, ...(photoPath ? ['*' + photoPath] : [])].map(urlPattern => ({ urlPattern })) });
     return async () => { await send('Fetch.disable'); listeners.splice(listeners.indexOf(onPause), 1); };
   };
   const base = { id: 'bobo-case', name: 'BOBO 3.0 케이스', spec: 'x', status: 'printing', category: 'case', quests: ['robot'] };
@@ -673,24 +681,33 @@ try {
   const stopG = await serve({ updatedAt: new Date().toISOString(), items: [
     { id: 'old-one', date: '2026-12-01', title: '예전 결과', video: 'old-one-aaaa1111.mp4', desc: '첫 문단\n\n둘째 문단' },
     { id: 'face-1', date: '2026-12-12', title: '표정 표시', video: 'face-1-bbbb2222.mp4', quest: 'robot', seconds: 75, orientation: 'portrait', desc: '<img src=x onerror=alert(1)>' },
+    { id: 'oled-1', date: '2026-12-22', title: 'OLED 글자 표시', image: 'oled-1-cccc3333.jpg', quest: 'robot', orientation: 'portrait' },
     { id: 'bad-path', date: '2026-12-12', title: '경로 탈출', video: '../secret.mp4' },
     { id: 'bad-date', date: '2026-02-30', title: '없는 날짜', video: 'x.mp4' },
-    { id: 'face-1', date: '2026-12-11', title: '중복 id', video: 'dup.mp4' }] }, '*/media/gallery.json*');
+    { id: 'face-1', date: '2026-12-11', title: '중복 id', video: 'dup.mp4' }] }, '*/media/gallery.json*', '/media/oled-1-cccc3333.jpg');
   await go('#gallery', true);
   const gal = await evaluate(`({ days: [...document.querySelectorAll('.day-head .date')].map(e => e.textContent),
     titles: [...document.querySelectorAll('.shot h3')].map(e => e.textContent),
     srcs: [...document.querySelectorAll('.shot video')].map(v => v.getAttribute('src') + '|' + v.preload + '|' + v.controls),
-    img: !!document.querySelector('.shot img'), text: document.querySelector('#shot-face-1').textContent,
+    img: !!document.querySelector('#shot-face-1 img'), text: document.querySelector('#shot-face-1').textContent,
     paras: document.querySelectorAll('#shot-old-one .shot-info p:not(.eyebrow)').length, portrait: document.querySelector('#shot-face-1').classList.contains('tall') })`);
-  check('갤러리: 날짜 내림차순으로 묶임 (요일 표시)', gal.days.join(',') === '2026.12.12 (토),2026.12.01 (화)', gal.days.join(','));
-  check('갤러리: 잘못된 경로·날짜·중복 id 항목은 버림', gal.titles.join(',') === '표정 표시,예전 결과', gal.titles.join(','));
+  check('갤러리: 날짜 내림차순으로 묶임 (요일 표시)', gal.days.join(',') === '2026.12.22 (화),2026.12.12 (토),2026.12.01 (화)', gal.days.join(','));
+  check('갤러리: 잘못된 경로·날짜·중복 id 항목은 버림', gal.titles.join(',') === 'OLED 글자 표시,표정 표시,예전 결과', gal.titles.join(','));
+  check('갤러리: 사진 지연 로딩, 대체 텍스트와 큰 사진 링크 표시', await evaluate(`(async () => {
+    const card = document.querySelector('#shot-oled-1');
+    const image = card?.querySelector('img[alt="OLED 글자 표시"]');
+    if (!image) return false;
+    await image.decode();
+    return image.loading === 'lazy' && image.naturalWidth > 0 && image.getAttribute('src') === 'media/oled-1-cccc3333.jpg'
+      && !!card.querySelector('a[href="media/oled-1-cccc3333.jpg"]') && !card.querySelector('video');
+  })()`));
   check('갤러리: 영상은 media/ 안, 미리 받지 않음, 재생 컨트롤', gal.srcs.every(x => /^media\/[a-z0-9-]+\.mp4\|none\|true$/.test(x)), gal.srcs.join(' '));
   check('갤러리: 설명의 HTML 은 글자로, 문단 나눔, 퀘스트·길이 표시, 세로 영상', !gal.img && gal.text.includes('<img src=x') && gal.text.includes('OLED 표정 로봇') && gal.text.includes('1:15') && gal.paras === 2 && gal.portrait, JSON.stringify(gal));
   await shot('desktop-gallery');
   await go('#quests', true);
   await evaluate(`document.querySelector('#quest-robot a[href^="#gallery/"]').click()`);
   await sleep(400);
-  check('퀘스트 카드의 결과물 영상 링크로 해당 영상에 이동', await evaluate(`location.hash === '#gallery/face-1' && document.activeElement?.id === 'shot-face-1'`) === true);
+  check('퀘스트 카드의 결과물 링크로 최신 사진에 이동', await evaluate(`location.hash === '#gallery/oled-1' && document.activeElement?.id === 'shot-oled-1'`) === true);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await go('#m5stack', true);
   await evaluate(`document.querySelectorAll('[data-m5-toggle][aria-pressed="false"]').forEach(b => b.click())`);

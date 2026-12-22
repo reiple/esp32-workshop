@@ -590,6 +590,7 @@ main[data-page="robot"] { max-width: 920px; }
 .shot.tall { grid-template-columns: minmax(0, 360px) 1fr; }
 .screen { padding: 10px; background: #0d0f22; box-shadow: var(--px-border); }
 .screen video { display: block; width: 100%; max-height: 72vh; background: #000; object-fit: contain; }
+.screen img { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; }
 .shot-info h3 { margin: 6px 0 10px; font-size: 22px; }
 .shot-info p { color: var(--muted); }
 .empty { margin-top: 24px; padding: 28px; text-align: center; }

@@ -16,7 +16,7 @@ ESP32 Toy 프로젝트의 2D 도트 RPG풍 포털입니다. **https://esp32.reid
 | | 월드맵 | 부품 수령과 퀘스트 진행도로 자동으로 열리는 챕터 지도 |
 | **도전 과제** ▾ | 첫번째 로봇 · M5Stack 도전 · OpenGlass AI 안경 클립 | 터치 표정 로봇(`#robot`, 본문 `robot.js`, 조립 `robot-model.js`, SuperMini 배선 `robot-wiring.js`) · CoreS3 SE 프로젝트(`#m5stack`, `m5stack.js`) · 안경 카메라와 iPhone 음성 답변(`#openglass`, `openglass.js`). 파일은 `site/assets/js/`에서 관리 |
 | **주요 인물** | | 공방을 돕는 인물 소개. 3D 프린팅 장인 **Zoltas님**(케이스 출력 담당)의 상상 초상화, 소개, 특기, 맡긴 의뢰 목록 |
-| **갤러리** | | 작업 결과물 영상과 설명을 날짜별로. 퀘스트와 연결하면 퀘스트 카드에 "결과물 영상" 링크가 생김 |
+| **갤러리** | | 작업 결과물 사진·영상과 설명을 날짜별로. 퀘스트와 연결하면 퀘스트 카드에 결과물 링크가 생김 |
 
 정적 HTML·CSS·JS(빌드 도구·외부 라이브러리 없음)와 한글 픽셀 글꼴 Galmuri로 만들었습니다. 도트 그림은 canvas로, 로봇 배선 그림은 SVG로 그립니다. CSP가 `script-src 'self'`라서 인라인 스크립트와 인라인 이벤트 핸들러를 쓰지 않습니다.
 
@@ -85,19 +85,22 @@ Orca 자동화에서 매 실행마다 다음 절차를 수행합니다. 게시 �
 | 주기 바꾸기 | 서버 `~/esp32-toy/.env`에 `SYNC_INTERVAL_MINUTES=30`을 추가하고 `docker compose up -d` |
 | 토큰 바꾸기 | 위 3번 명령을 다시 실행 |
 
-### 갤러리: 영상 올리기
+### 갤러리 사진과 영상 올리기
 
-영상은 공개 저장소와 Docker 이미지에 넣지 않고 서버 `~/esp32-toy/media`에만 둡니다(웹 컨테이너가 읽기 전용으로 붙임). 올리기·고치기·지우기는 재배포 없이 바로 반영됩니다.
+공개 사진과 영상은 서버 `~/esp32-toy/media`에 보관합니다(웹 컨테이너가 읽기 전용으로 붙임). 올리기·고치기·지우기는 재배포 없이 바로 반영됩니다.
 
 ```bash
 # 원본 영상(아이폰 .mov 등)은 저장소의 gallery-inbox/ 에 두면 커밋되지 않는다
 bash deploy/gallery.sh add ../gallery-inbox/IMG_2554.mov --date 2026-12-12 --title "표정 표시" \
   --desc "설명 (빈 줄로 문단 나눔)" --quest robot          # --desc-file 설명.txt 도 가능, --id 로 주소 지정 가능
+bash deploy/gallery.sh add-photo ../gallery-inbox/oled.jpg --date 2026-12-22 \
+  --title "OLED 글자 표시" --quest robot --id oled-photo
 bash deploy/gallery.sh list
 bash deploy/gallery.sh edit 2026-12-12-1 --title "새 제목" --desc "..." --quest ""   # 빈 값은 지움
 bash deploy/gallery.sh remove 2026-12-12-1
 ```
 
+- **사진:** `add-photo`는 로컬 Docker의 ImageMagick으로 JPEG의 EXIF 방향을 픽셀에 적용하고 메타데이터를 지운 공개 사본을 만듭니다. 원본 크기와 종횡비를 유지합니다.
 - **add가 하는 일:**
   - 로컬 Docker의 ffmpeg 이미지(`esp32-toy-ffmpeg`, 처음 한 번 자동 생성)로 영상을 웹용 MP4로 바꿉니다. H.264와 AAC를 쓰고, 긴 변은 최대 1280px, 30fps이며 faststart로 만듭니다.
   - **촬영 위치(GPS) 같은 메타데이터를 지우고**, 포스터 이미지를 만듭니다.

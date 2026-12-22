@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# 갤러리(작업 결과물 영상) 관리. 영상은 공개 저장소·Docker 이미지에 넣지 않고 서버 ~/esp32-toy/media 에 둔다.
+# 갤러리 관리. 공개 사진과 영상은 서버 ~/esp32-toy/media 에 둔다.
 #
 #   bash deploy/gallery.sh add <영상 파일> --date 2026-12-12 --title "표정 표시" [--desc "설명"] [--desc-file 파일] [--quest robot] [--id 2026-12-12-face]
+#   bash deploy/gallery.sh add-photo <JPEG 파일> --date 2026-12-22 --title "OLED 글자 표시" [같은 옵션]
 #   bash deploy/gallery.sh edit <id> [--date ..] [--title ..] [--desc ..|--desc-file ..] [--quest ..|--quest ""]
 #   bash deploy/gallery.sh remove <id>
 #   bash deploy/gallery.sh list
@@ -17,6 +18,7 @@ HOST=${DEPLOY_HOST:-personal-server}
 if [ -z "${SSH:-}" ]; then SSH=/c/Windows/System32/OpenSSH/ssh.exe; [ -x "$SSH" ] || SSH=ssh; fi
 URL=${PUBLIC_URL:-https://esp32.reiden.net}
 FFMPEG_IMAGE=esp32-toy-ffmpeg:1
+MAGICK_IMAGE=esp32-toy-imagemagick:1
 log() { printf '[gallery] %s\n' "$*"; }
 die() { printf '[gallery] 오류: %s\n' "$*" >&2; exit 1; }
 docker() { MSYS_NO_PATHCONV=1 command docker "$@"; }
@@ -85,7 +87,7 @@ verify() {
   if [ -n "${1:-}" ]; then printf '%s' "$body" | grep -qF "\"$1\"" || die "공개 목록에 $1 이 보이지 않습니다 (서버 목록은 이미 바뀌었습니다)"; fi
   if [ -n "${2:-}" ]; then
     local code; code=$(curl -s -o /dev/null -w '%{http_code}' -r 0-1023 "$URL/media/$2")
-    [ "$code" = 206 ] || die "영상을 받지 못했습니다 (HTTP $code, 서버 목록은 이미 바뀌었습니다)"
+    [ "$code" = 206 ] || die "미디어를 받지 못했습니다 (HTTP $code, 서버 목록은 이미 바뀌었습니다)"
   fi
   log "공개 주소 확인: $URL/#gallery${1:+/$1}"
 }
@@ -107,28 +109,51 @@ parse() {
   done
 }
 jstr() { node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$1"; }
+convert_media() {
+  docker run --rm --network none -v "$IN_DIR:/in:ro" -v "$OUT_DIR:/out" "$@"
+}
 
 case "$cmd" in
   list)
     fetch_json; node deploy/gallery-json.mjs "$SRC" - list ;;
 
-  add)
+  add|add-photo)
     parse "$@"
-    [ -f "$FILE" ] || die "영상 파일이 없습니다: ${FILE:-(없음)}"
+    [ -f "$FILE" ] || die "파일이 없습니다: ${FILE:-(없음)}"
     [[ $DATE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "--date 는 YYYY-MM-DD"
     [ -n "$TITLE" ] || die "--title 이 필요합니다"
     fetch_json
     if [ -z "$ID" ]; then n=1; while grep -qF "\"$DATE-$n\"" "$WORK/current.json"; do n=$((n + 1)); done; ID="$DATE-$n"; fi
     [[ $ID =~ ^[a-z0-9][a-z0-9-]{0,60}$ ]] || die "--id 는 영문 소문자·숫자·하이픈"
 
+    log "변환: $(basename "$FILE") ($(du -h "$FILE" | cut -f1))"
+    mkdir -p "$WORK/up" "$WORK/conv"; chmod 777 "$WORK/conv"
+    IN_DIR=$(winpath "$(cd "$(dirname "$FILE")" && pwd)"); IN_NAME=$(basename "$FILE"); OUT_DIR=$(winpath "$WORK/conv")
+    ITEM="{\"id\":$(jstr "$ID"),\"date\":$(jstr "$DATE"),\"title\":$(jstr "$TITLE"),\"desc\":$(jstr "$DESC")${QUEST:+,\"quest\":$(jstr "$QUEST")}"
+
+    if [ "$cmd" = add-photo ]; then
+      if ! docker image inspect "$MAGICK_IMAGE" >/dev/null 2>&1; then
+        log "ImageMagick 이미지 만들기 (처음 한 번)"
+        printf 'FROM alpine:3.22\nRUN apk add --no-cache imagemagick imagemagick-jpeg\nUSER 1000\nWORKDIR /out\n' | docker build -q -t "$MAGICK_IMAGE" - >/dev/null
+      fi
+      convert_media "$MAGICK_IMAGE" magick "jpeg:/in/$IN_NAME" -auto-orient -colorspace sRGB -strip -quality 95 /out/photo.jpg
+      read -r W H <<<"$(convert_media "$MAGICK_IMAGE" magick identify -format '%w %h' /out/photo.jpg)"
+      [[ ${W:-} =~ ^[1-9][0-9]*$ && ${H:-} =~ ^[1-9][0-9]*$ ]] || die '변환한 사진의 크기를 읽지 못했습니다'
+      HASH=$(sha256sum "$WORK/conv/photo.jpg" | cut -c1-8)
+      PHOTO="$ID-$HASH.jpg"
+      cp "$WORK/conv/photo.jpg" "$WORK/up/$PHOTO"
+      ORIENT=landscape; [ "$H" -gt "$W" ] && ORIENT=portrait
+      log "결과: ${W}x${H} · $(du -h "$WORK/up/$PHOTO" | cut -f1)"
+      json_edit add "$ITEM,\"image\":\"$PHOTO\",\"orientation\":\"$ORIENT\"}"
+      push_dir; verify "$ID" "$PHOTO"
+      exit 0
+    fi
+
     if ! docker image inspect "$FFMPEG_IMAGE" >/dev/null 2>&1; then
       log "ffmpeg 이미지 만들기 (처음 한 번)"
       printf 'FROM alpine:3.22\nRUN apk add --no-cache ffmpeg\nUSER 1000\nWORKDIR /out\n' | docker build -q -t "$FFMPEG_IMAGE" - >/dev/null
     fi
-    log "변환: $(basename "$FILE") ($(du -h "$FILE" | cut -f1))"
-    mkdir -p "$WORK/up" "$WORK/conv"; chmod 777 "$WORK/conv"
-    IN_DIR=$(winpath "$(cd "$(dirname "$FILE")" && pwd)"); IN_NAME=$(basename "$FILE"); OUT_DIR=$(winpath "$WORK/conv")
-    ff() { docker run --rm --network none -v "$IN_DIR:/in:ro" -v "$OUT_DIR:/out" "$FFMPEG_IMAGE" "$@"; }
+    ff() { convert_media "$FFMPEG_IMAGE" "$@"; }
     # 긴 변 최대 1280px, H.264 + AAC, 메타데이터(촬영 위치 등) 제거, 웹 재생용 faststart
     ff ffmpeg -hide_banner -loglevel error -y -i "/in/$IN_NAME" -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_chapters -1 \
       -vf "scale='if(gte(iw,ih),min(1280,iw),-2)':'if(gte(iw,ih),-2,min(1280,ih))',fps=30" \
@@ -145,8 +170,7 @@ case "$cmd" in
     cp "$WORK/conv/video.mp4" "$WORK/up/$VIDEO"; cp "$WORK/conv/poster.jpg" "$WORK/up/$POSTER"
     ORIENT=landscape; [ "$H" -gt "$W" ] && ORIENT=portrait
     log "결과: ${W}x${H} · $(printf '%.0f' "$SECS")초 · $(du -h "$WORK/up/$VIDEO" | cut -f1)"
-    ITEM="{\"id\":$(jstr "$ID"),\"date\":$(jstr "$DATE"),\"title\":$(jstr "$TITLE"),\"desc\":$(jstr "$DESC"),\"video\":\"$VIDEO\",\"poster\":\"$POSTER\",\"seconds\":$(printf '%.0f' "$SECS"),\"orientation\":\"$ORIENT\"${QUEST:+,\"quest\":$(jstr "$QUEST")}}"
-    json_edit add "$ITEM"
+    json_edit add "$ITEM,\"video\":\"$VIDEO\",\"poster\":\"$POSTER\",\"seconds\":$(printf '%.0f' "$SECS"),\"orientation\":\"$ORIENT\"}"
     push_dir; verify "$ID" "$VIDEO" ;;
 
   edit)
