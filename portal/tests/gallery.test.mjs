@@ -93,7 +93,7 @@ test('편집기: 추가·수정·삭제, 지울 파일 목록, 거부', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-/* ---------- gallery.sh 반영 단계 (영상 변환이 필요 없는 edit/remove 로, 서버 대신 로컬 폴더) ---------- */
+/* ---------- gallery.sh 반영 단계 (서버 대신 로컬 폴더) ---------- */
 const BASH = process.platform === 'win32' && existsSync('C:/Program Files/Git/bin/bash.exe') ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
 const script = new URL('../deploy/gallery.sh', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const sh = (env, ...args) => spawnSync(BASH, [script, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
@@ -107,6 +107,38 @@ function seed() {
   return dir;
 }
 const files = dir => readdirSync(dir).filter(n => !n.startsWith('.')).sort();
+
+test('gallery.sh: add-photo 는 JPEG 방향을 픽셀에 적용하고 메타데이터를 제거한다', t => {
+  if (spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 5000 }).status !== 0) {
+    t.skip('Docker 엔진을 사용할 수 없음');
+    return;
+  }
+  const dir = seed();
+  const input = join(dir, 'source.jpg').replace(/\\/g, '/');
+  // 24×12 JPEG: 왼쪽 빨강, 오른쪽 파랑, EXIF 방향 6(시계 방향 90도), JPEG 주석 포함.
+  const original = readFileSync(new URL('./fixtures/gallery-orientation-6.jpg', import.meta.url));
+  try {
+    writeFileSync(input, original);
+    const r = sh({ GALLERY_DIR: dir }, 'add-photo', input, '--date', '2026-12-22', '--title', 'OLED', '--id', 'oriented');
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const { items } = JSON.parse(readFileSync(join(dir, 'gallery.json'), 'utf8'));
+    assert.deepEqual(items.map(g => g.id), ['oriented', 'a', 'b']);
+    assert.equal(items[0].orientation, 'portrait');
+    const { image } = items[0];
+    assert.match(image, /^oriented-[0-9a-f]{8}\.jpg$/);
+    const published = readFileSync(join(dir, image));
+    assert.ok(!published.includes(Buffer.from('Exif\0\0')), 'EXIF 제거');
+    assert.ok(!published.includes(Buffer.from('gallery-private-comment')), 'JPEG 주석 제거');
+    assert.deepEqual(readFileSync(input), original, '원본 바이트 보존');
+
+    const format = '%w %h %[orientation] %[fx:p{6,3}.r] %[fx:p{6,3}.b] %[fx:p{6,20}.r] %[fx:p{6,20}.b]';
+    const probe = execFileSync('docker', ['run', '--rm', '--network', 'none', '-v', `${dir}:/in:ro`,
+      'esp32-toy-imagemagick:1', 'magick', 'identify', '-format', format, `/in/${image}`], { encoding: 'utf8' });
+    const [width, height, orientation, topRed, topBlue, bottomRed, bottomBlue] = probe.trim().split(/\s+/);
+    assert.deepEqual([width, height, orientation], ['12', '24', 'Undefined']);
+    assert.ok(topRed > 0.8 && topBlue < 0.2 && bottomRed < 0.2 && bottomBlue > 0.8, probe);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 test('gallery.sh: remove 는 그 항목의 파일만 지우고, 관리하지 않는 파일은 남긴다', () => {
   const dir = seed();

@@ -372,7 +372,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
 <article class="panel shot${g.orientation === 'portrait' ? ' tall' : ''}" id="shot-${esc(g.id)}" tabindex="-1">
   <div class="screen">
     ${g.image
-      ? `<img src="media/${esc(g.image)}" alt="${esc(g.title)}" decoding="async">`
+      ? `<img src="media/${esc(g.image)}" alt="${esc(g.title)}" loading="lazy" decoding="async">`
       : `<video controls playsinline preload="none" src="media/${esc(g.video)}"${g.poster ? ` poster="media/${esc(g.poster)}"` : ''} aria-label="${esc(g.title)} 영상"></video>`}
   </div>
   <div class="shot-info">

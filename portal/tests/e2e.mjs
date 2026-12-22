@@ -693,12 +693,12 @@ try {
     paras: document.querySelectorAll('#shot-old-one .shot-info p:not(.eyebrow)').length, portrait: document.querySelector('#shot-face-1').classList.contains('tall') })`);
   check('갤러리: 날짜 내림차순으로 묶임 (요일 표시)', gal.days.join(',') === '2026.12.22 (화),2026.12.12 (토),2026.12.01 (화)', gal.days.join(','));
   check('갤러리: 잘못된 경로·날짜·중복 id 항목은 버림', gal.titles.join(',') === 'OLED 글자 표시,표정 표시,예전 결과', gal.titles.join(','));
-  check('갤러리: 사진에 대체 텍스트와 큰 사진 링크 표시', await evaluate(`(async () => {
+  check('갤러리: 사진 지연 로딩, 대체 텍스트와 큰 사진 링크 표시', await evaluate(`(async () => {
     const card = document.querySelector('#shot-oled-1');
     const image = card?.querySelector('img[alt="OLED 글자 표시"]');
     if (!image) return false;
     await image.decode();
-    return image.naturalWidth > 0 && image.getAttribute('src') === 'media/oled-1-cccc3333.jpg'
+    return image.loading === 'lazy' && image.naturalWidth > 0 && image.getAttribute('src') === 'media/oled-1-cccc3333.jpg'
       && !!card.querySelector('a[href="media/oled-1-cccc3333.jpg"]') && !card.querySelector('video');
   })()`));
   check('갤러리: 영상은 media/ 안, 미리 받지 않음, 재생 컨트롤', gal.srcs.every(x => /^media\/[a-z0-9-]+\.mp4\|none\|true$/.test(x)), gal.srcs.join(' '));
