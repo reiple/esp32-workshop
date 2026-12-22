@@ -62,12 +62,18 @@ export function prepare({ source, rows, index }) {
     count: parts.length, skipped: 0, warnings: [], parts: structuredClone(parts) };
 }
 
-function publish(out) {
+// Git Bash의 ssh는 Windows ssh-agent 키를 쓰지 못하므로 PATH에 맡기지 않는다.
+export function sshCommand(platform = process.platform, env = process.env) {
+  return platform === 'win32'
+    ? (env.SystemRoot || 'C:\\Windows') + '\\System32\\OpenSSH\\ssh.exe' : 'ssh';
+}
+
+export function publish(out, spawn = spawnSync) {
   // 고정된 설치 코드만 명령행에 싣고, 검사된 공개 JSON은 stdin으로만 전달한다.
   const script = read('./server/install-parts.mjs').replaceAll("'", "'\\''");
   const command = "cd ~/esp32-toy && flock -n . docker compose exec -T esp32-toy-sync " +
     "node --input-type=module -e '" + script + "' publish " + SOURCE.slice('collection://'.length);
-  const proc = spawnSync('ssh', ['-T', '-o', 'BatchMode=yes', 'personal-server', command],
+  const proc = spawn(sshCommand(), ['-T', '-o', 'BatchMode=yes', 'personal-server', command],
     { input: JSON.stringify(out) + '\n', timeout: 30000, stdio: ['pipe', 'inherit', 'inherit'] });
   requireValid(proc.status === 0);
 }
