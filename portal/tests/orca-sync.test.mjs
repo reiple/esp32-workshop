@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { prepare, SOURCE } from '../deploy/orca-sync.mjs';
+import { prepare, publish, SOURCE, sshCommand } from '../deploy/orca-sync.mjs';
 import { install } from '../deploy/server/install-parts.mjs';
 
 function input() {
@@ -77,4 +77,23 @@ test('원자 교체와 이전본 보관, 감소·오래된 자료·잘린 입력
   writeFileSync(file, 'broken');
   await assert.rejects(install(dir, JSON.stringify(next)));
   assert.equal(readFileSync(file, 'utf8'), 'broken');
+});
+
+test('Windows에서는 Windows 기본 OpenSSH를, 그 외 플랫폼에서는 ssh를 선택한다', () => {
+  assert.equal(sshCommand('win32', { SystemRoot: 'D:\\Win' }), 'D:\\Win\\System32\\OpenSSH\\ssh.exe');
+  assert.equal(sshCommand('win32', {}), 'C:\\Windows\\System32\\OpenSSH\\ssh.exe');
+  assert.equal(sshCommand('linux', { SystemRoot: 'C:\\Windows' }), 'ssh');
+  assert.equal(sshCommand('darwin', {}), 'ssh');
+
+  const out = prepare(input());
+  let called;
+  publish(out, (cmd, args, opts) => {
+    called = { cmd, args, opts };
+    return { status: 0 };
+  });
+  assert.equal(called.cmd, sshCommand());
+  assert.deepEqual(called.args.slice(0, 3), ['-T', '-o', 'BatchMode=yes']);
+  assert.equal(called.args[3], 'personal-server');
+  assert.equal(called.opts.input, JSON.stringify(out) + '\n');
+  assert.throws(() => publish(out, () => ({ status: 255 })), /invalid or incomplete inventory/);
 });
