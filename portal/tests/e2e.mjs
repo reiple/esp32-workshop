@@ -12,6 +12,16 @@ const LIVE = process.argv.includes('--live');
 const args = process.argv.slice(2).filter(a => a !== '--synced' && a !== '--live');
 const BASE = args[0] || 'http://127.0.0.1:18081';
 const SHOTS = args[1] || '';
+const BOBO_MODEL = 'https://makerworld.com/en/models/2894614';
+const BOBO_GALLERY = 'https://esp32.reiden.net/#gallery/2026-12-22-bobo-oled';
+const boboLinks = `(() => {
+  const dialog = document.querySelector('#item-dialog[open]');
+  const links = [...(dialog?.querySelectorAll('a') || [])];
+  return [[${JSON.stringify(BOBO_MODEL)}, 'MakerWorld'], [${JSON.stringify(BOBO_GALLERY)}, '장착 사진']].every(([url, label]) => {
+    const matches = links.filter(a => a.href === url);
+    return matches.length === 1 && matches[0].textContent.includes(label);
+  });
+})()`;
 const CANDIDATES = [process.env.CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -142,6 +152,8 @@ try {
       check(`[${width}] 보유 필터`, await evaluate(`document.querySelectorAll('.slot').length`) === data.parts.filter(p => p.status === 'owned').length);
       await shot(`filter-${width}`);
     }
+    await go('#inventory/item-bobo-case', true);
+    check('공개 BOBO 3.0 상세에서 MakerWorld 원본과 장착 사진 링크가 각각 하나씩 표시', await evaluate(boboLinks));
     await go('#robot', true);
     check('첫번째 로봇 배선표', await evaluate(`document.querySelectorAll('#robot-wire tbody tr').length === 7`));
     await go('#robot/model');
@@ -268,6 +280,7 @@ try {
   await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
   await evaluate(`document.querySelector('[data-item-id="bobo-case"]').click()`);
   await sleep(200);
+  check('내장 BOBO 3.0 상세에서 MakerWorld 원본과 장착 사진 링크가 각각 하나씩 표시', await evaluate(boboLinks));
   check('케이스 상세 창에 제작자 Zoltas님 연결', await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]')?.textContent.includes('Zoltas님')`) === true);
   await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]').click()`);
   await sleep(400);
@@ -302,6 +315,16 @@ try {
     return async () => { await send('Fetch.disable'); listeners.splice(listeners.indexOf(onPause), 1); };
   };
   const base = { id: 'bobo-case', name: 'BOBO 3.0 케이스', spec: 'x', status: 'printing', category: 'case', quests: ['robot'] };
+  for (const url of [BOBO_GALLERY, BOBO_MODEL]) {
+    const stop = await serve({ syncedAt: new Date().toISOString(), parts: [
+      { ...base, url, urlLabel: url === BOBO_GALLERY ? '장착 사진 · 갤러리' : 'MakerWorld', status: 'owned', note: 'OLED 장착 확인' }
+    ] });
+    await go('#inventory/item-bobo-case', true);
+    check(`BOBO 동기화 링크 ${url}에서도 두 링크는 각각 하나씩, 보유 상태와 메모 유지`, await evaluate(boboLinks) &&
+      await evaluate(`document.querySelector('#item-dialog .badge')?.textContent.includes('보유') &&
+        document.querySelector('#item-dialog .specs')?.textContent.includes('OLED 장착 확인')`));
+    await stop();
+  }
   let stop = await serve({ syncedAt: new Date().toISOString(), parts: [base, { ...base, id: 'x" onmouseover="alert(1)', name: '주입' }] });
   await go('#inventory', true);
   check('악성 id 가 있으면 동기화 데이터 전체를 버리고 내장 데이터 사용', await evaluate(`document.querySelectorAll('#inv-grid .slot').length === 11 && !document.querySelector('[onmouseover]') && document.querySelector('#footer-meta').textContent.includes('내장 데이터')`) === true);

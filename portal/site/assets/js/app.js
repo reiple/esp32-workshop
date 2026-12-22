@@ -194,6 +194,8 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
         ' · ' + ext('assets/parts/amoled-license.txt', 'MIT') }],
     ['bobo-case', { src: 'assets/parts/bobo-case.webp', thumbnail: 'PR-TECH',
       page: 'https://makerworld.com/en/models/2894614',
+      pageLabel: 'PR-TECH · MakerWorld 원본 모델',
+      gallery: 'https://esp32.reiden.net/#gallery/2026-12-22-bobo-oled',
       note: '검은색 BOBO 3.0 출력 예시입니다. C3 Super Mini용으로 설계돼 DevKitC 호환 여부는 미확인입니다.' }],
     ['wroom-case', { src: 'assets/parts/wroom-case.webp', thumbnail: 'Gagarin',
       page: 'https://makerworld.com/en/models/1999565',
@@ -210,7 +212,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
       : photo?.src;
     const info = detail && photo ? `<span class="photo-info">${esc(photo.note)}<br>
       ${src ? photo.credit || (photo.crop ? workshop : '') : ''}
-      ${photo.page ? ext(photo.page, photo.thumbnail ? photo.thumbnail + ' 원본 보기' : '제품 보기') : ''}</span>` : '';
+      ${photo.page ? ext(photo.page, photo.pageLabel || (photo.thumbnail ? photo.thumbnail + ' 원본 보기' : '제품 보기')) : ''}</span>` : '';
     const frame = src ? `<span class="photo-frame${photo.thumbnail ? ' thumb' : ''}"><img class="${photo.crop || ''}" alt="" src="${src}"></span>
       <span class="photo-label">참고 사진${photo.thumbnail ? ' · ' + esc(photo.thumbnail) : ''}</span>` : '<span class="photo-frame missing">사진 미등록</span>';
     return `<span class="part-photo">${frame}${info}</span>`;
@@ -278,6 +280,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   function openItem(id) {
     const p = partById(id), dlg = $('#item-dialog');
     if (!p || !dlg) return;
+    const photo = photos.get(id);
     const s = T.status[p.status];
     const rows = [
       ['분류', T.categories[p.category]], ['규격', p.spec], ['메모', p.note],
@@ -295,7 +298,8 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   <p class="eyebrow">사용하는 퀘스트</p>
   <p>${qs.length ? qs.map(q => `<a class="more" href="#quests/${q.id}">${esc(q.name)}</a>`).join(' · ') : '아직 배정된 퀘스트가 없습니다.'}</p>
   <div class="actions">
-    ${p.url && p.url !== photos.get(id)?.page ? ext(p.url, p.urlLabel || p.source + '에서 보기') : ''}
+    ${photo?.gallery ? ext(photo.gallery, '장착 사진 · 갤러리') : ''}
+    ${p.url && p.url !== photo?.page && p.url !== photo?.gallery ? ext(p.url, p.urlLabel || p.source + '에서 보기') : ''}
     <button type="button" class="btn" data-close>닫기</button>
   </div>
 </div>`;
