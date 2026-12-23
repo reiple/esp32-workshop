@@ -174,9 +174,9 @@ try {
     check('미등록 코드는 사진 없음 표시', await evaluate(`document.querySelector('[data-item-id="jumper-mf"]').textContent.includes('사진 미등록')`));
     check('상태 집계 반영 (보유 7 · 배송 대기 3)', s.chips.includes('보유 7') && s.chips.includes('배송 대기 3'), s.chips.join(','));
     check('푸터에 Notion 동기화 시각', /Notion 동기화 · \d{4}\.\d{2}\.\d{2} \d{2}:\d{2}/.test(s.foot), s.foot);
-    check('부품창고에 갱신 주기 안내', s.source.includes('1시간마다 갱신'), s.source);
+    check('부품창고에 자동 반영 안내와 마지막 동기화 시각, 고정된 시각 없음', s.source.includes('Notion 기록을 자동으로 반영합니다') && /\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}/.test(s.source) && !s.source.includes('오전 9시'), s.source);
     await go('#home');
-    check('홈 도착 예정에 새 부품 · 도착한 OLED 7핀 제외', await evaluate(`(() => { const t = document.querySelector('.split').textContent; return t.includes('점퍼선 M-F 40p') && t.includes('12/20') && !t.includes('OLED 0.96인치 7핀'); })()`));
+    check('홈 도착 예정에 새 부품 · 도착한 OLED 7핀 제외', await evaluate(`(() => { const t = document.querySelector('.incoming').textContent; return t.includes('점퍼선 M-F 40p') && t.includes('12/20') && !t.includes('OLED 0.96인치 7핀'); })()`));
     await go('#roadmap');
     check('월드맵 배송의 항구 진행도 1/3 (OLED 7핀 도착)', await evaluate(`[...document.querySelectorAll('.node')][3].querySelector('.exp-label').textContent.includes('1 / 3')`));
     await shot('synced-inventory');
@@ -218,11 +218,28 @@ try {
   await go('#quests', true);
   check('새로고침 후에도 체크 유지', await evaluate(`document.querySelector('input[data-step="cube-0"]').checked`) === true);
   await go('#home');
-  check('홈 대화창이 다음 단계를 안내', (await evaluate(`document.querySelector('.dialog p').textContent`)).includes('큐브와 OLED의 위치'));
+  // 공방 진행도(data.js 의 record)와 개인 체크(localStorage)는 섞이지 않는다
+  check('홈의 다음 할 일은 개인 체크가 아니라 공방 진행도를 따름', await evaluate(`(() => { const talk = document.querySelector('.dialog p').textContent;
+    return talk.includes('OLED 표정 로봇') && talk.includes('GPIO4 터치에 표정 변경 연결'); })()`));
+  check('홈: 공방 진행도 1 / 9 와 이 브라우저의 체크 1 / 9 를 따로 표시', await evaluate(`document.querySelector('.player .exp-label').textContent === '공방 진행도1 / 9 단계' &&
+    document.querySelector('.player .my-checks').textContent.includes('이 브라우저의 체크 1 / 9')`), await evaluate(`document.querySelector('.player').textContent`));
   await evaluate(`localStorage.setItem('esp32toy.progress.v1', JSON.stringify({'cube-0':true,'cube-1':true,'cube-2':true}))`);
   await go('#roadmap', true);
-  check('퀘스트 완료 시 월드맵 챕터 CLEAR', await evaluate(`document.querySelectorAll('.node.clear').length`) === 2);
-  check('다음 챕터가 진행 중', (await evaluate(`document.querySelector('.node.current h2').textContent`)) === '표정의 숲');
+  check('개인 체크만으로는 월드맵 챕터가 CLEAR 되지 않음', await evaluate(`document.querySelectorAll('.node.clear').length`) === 1 &&
+    (await evaluate(`document.querySelector('.node.current h2').textContent`)) === '빛의 동굴');
+  check('월드맵 표정의 숲에 공방 진행도 1 / 3', await evaluate(`[...document.querySelectorAll('.node')][2].querySelector('.exp-label').textContent.includes('1 / 3')`));
+  check('월드맵: 공방이 시작한 챕터는 잠김이 아니라 진행 중', await evaluate(`(() => { const n = document.querySelectorAll('.node')[2]; return n.classList.contains('current') && n.textContent.includes('진행 중'); })()`));
+  // 기존 방문자의 체크 기록은 화면을 돌아다녀도 글자 하나 바뀌지 않는다
+  const kept = JSON.stringify({ 'cube-0': true, 'robot-1': true, 'amoled-2': true });
+  await evaluate(`localStorage.setItem('esp32toy.progress.v1', ${JSON.stringify(kept)})`);
+  for (const hash of ['#home', '#roadmap', '#quests']) await go(hash, true);
+  check('기존 브라우저 체크 보존: 저장 값 그대로, 세 칸만 체크', await evaluate(`localStorage.getItem('esp32toy.progress.v1') === ${JSON.stringify(kept)} &&
+    [...document.querySelectorAll('input[data-step]:checked')].map(i => i.dataset.step).join(',') === 'cube-0,robot-1,amoled-2'`));
+  check('퀘스트 카드: 공방 완료는 근거 링크와 함께 한 단계, 개인 체크 수는 따로', await evaluate(`(() => {
+    const card = document.querySelector('#quest-robot'), proofs = [...document.querySelectorAll('.proof')];
+    return proofs.length === 1 && card.contains(proofs[0]) && proofs[0].querySelector('a').getAttribute('href') === '#gallery/2026-12-12-face' &&
+      !card.querySelector('input[data-step="robot-0"]').checked && card.querySelector('.q-public').textContent === '1 / 3' &&
+      card.querySelector('.my-checks').textContent === '이 브라우저의 체크 1 / 3'; })()`));
 
   // 예전 단일 파일 버전 기록 이전
   await evaluate(`localStorage.clear(); localStorage.setItem('toy1', JSON.stringify({'1-0': true, '1-1': false}))`);
@@ -389,15 +406,17 @@ try {
   // 상단 펼침 메뉴
   await go('#home', true);
   const navTop = await evaluate(`[...document.querySelectorAll('#nav .nav-top > li > .top-link')].map(e => e.textContent.replace('▾', '').trim())`);
-  check('상단 메뉴 5개', navTop.join(',') === '작업실,공방 일지,도전 과제,주요 인물,갤러리', navTop.join(','));
+  check('상단 메뉴 5개', navTop.join(',') === '작업실,모험,도전 과제,주요 인물,갤러리', navTop.join(','));
   const subs = await evaluate(`[...document.querySelectorAll('#nav .sub')].map(u => [...u.querySelectorAll('a')].map(a => a.dataset.route).join(','))`);
-  check('작업실 하위: 홈·부품창고·배선도·개발일지·자료실 / 공방 일지 하위: 퀘스트·수련장·월드맵 / 도전 과제 하위: 첫번째 로봇·M5Stack·OpenGlass',
+  check('작업실 하위: 홈·부품창고·배선도·개발일지·자료실 / 모험 하위: 퀘스트·수련장·월드맵 / 도전 과제 하위: 첫번째 로봇·M5Stack·OpenGlass',
     subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot,m5stack,openglass', subs.join(' | '));
-  check('홈 공방 메뉴에 M5Stack 도전 타일과 픽셀 아이콘 표시', await evaluate(`(() => {
+  check('홈 도전 과제에 M5Stack 도전 타일과 픽셀 아이콘 표시', await evaluate(`(() => {
     const a = document.querySelector('.tiles a[href="#m5stack"]');
     const c = a?.querySelector('canvas[data-menu="m5stack"]');
     return !!a && a.textContent.includes('M5Stack 도전') && !!c && c.width === 10 && c.height === 10;
   })()`));
+  check('홈 순서: 도전 과제 → 최근 기록 → 부품창고 → 바로가기', await evaluate(`[...document.querySelectorAll('main .section-head h2')].map(h => h.textContent).join(',') === '도전 과제,최근 기록,부품창고,바로가기'`));
+  check('메뉴의 모든 화면을 홈 본문에서도 열 수 있음', await evaluate(`[...document.querySelectorAll('#nav a')].map(a => a.getAttribute('href')).filter(h => h !== '#home' && !document.querySelector('main a[href="' + h + '"]')).join(',') === ''`));
   check('도전 과제 첫 항목에 초점', await evaluate(`(() => {
     document.querySelector('[aria-controls="sub-challenges"]')?.click();
     return document.activeElement.matches('#sub-challenges a') && document.activeElement.textContent === '첫번째 로봇';
@@ -580,6 +599,30 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
     await sleep(150);
   };
+  // 단계 문서: 할 일과 완료 기준이 맨 위, 근거 자료는 키보드로 여닫는 펼침 상자, 안전 주의와 배선은 펼친 채로
+  for (const [route, steps, folds] of [['openglass', 5, 5], ['robot', 6, 1]]) {
+    await go('#' + route);
+    check(`#${route} 단계마다 제목 바로 아래에 다음 할 일과 완료 기준`, await evaluate(`(() => { const t = [...document.querySelectorAll('.todo')];
+      return t.length === ${steps} && t.every(x => x.previousElementSibling?.matches('h2') && [...x.querySelectorAll('dt')].map(d => d.textContent).join() === '다음 할 일,완료 기준' &&
+        [...x.querySelectorAll('dd')].every(d => d.textContent.length > 10)); })()`));
+    const opened = [];
+    for (let i = 0; i < folds; i++) {
+      // 바로 앞의 초점 가능한 요소가 아니라 제목에서 출발해 Tab 으로 실제로 닿는지 본다
+      await evaluate(`(() => { const s = document.querySelectorAll('.evidence summary')[${i}], all = [...document.querySelectorAll('main a[href], main button, main summary, main pre[tabindex]')].filter(e => e.getClientRects().length);
+        const prev = all[all.indexOf(s) - 1]; prev.focus(); })()`);
+      await key('Tab', 'Tab', 9);
+      const at = `document.querySelectorAll('.evidence')[${i}]`;
+      const reached = await evaluate(`document.activeElement === ${at}.querySelector('summary') && !${at}.open`);
+      await key('Enter', 'Enter', 13);
+      const enter = await evaluate(`${at}.open && ${at}.lastElementChild.getClientRects().length > 0`);
+      await key(' ', 'Space', 32);
+      opened.push(reached && enter && await evaluate(`!${at}.open`));
+    }
+    check(`#${route} 근거 펼침 상자 ${folds}개를 Tab·Enter·Space 로 여닫음`, await evaluate(`document.querySelectorAll('.evidence').length`) === folds && opened.every(Boolean), opened.join(','));
+    check(`#${route} 안전 주의·배선·미확인 표시는 접지 않음`, await evaluate(`[...document.querySelectorAll('.evidence')].every(d => !d.querySelector('table, svg') && !/미확인|확인하지 못|LiPo|5V|USB를 뽑|동의/.test(d.textContent))`));
+  }
+  await go('#m5stack');
+
   await evaluate(`document.querySelector('[data-m5-preview="voice"] [data-m5-toggle]').click()`);
   await sleep(150);
   const m5ClickPaused = await evaluate(`(async () => {
@@ -597,7 +640,7 @@ try {
   })()`);
   check('M5Stack GIF 클릭으로 정지 → 정적 PNG 전환 및 aria-pressed="true"',
     m5ClickPaused.pausedClass && m5ClickPaused.pressed === 'true' && m5ClickPaused.label.includes('애니메이션 재생') &&
-    m5ClickPaused.src === 'assets/img/m5stack/voice-companion-still.png' && m5ClickPaused.w === 480 && m5ClickPaused.h === 360,
+    m5ClickPaused.src === 'assets/img/m5stack/voice-companion-still.png?v=adventure1' && m5ClickPaused.w === 480 && m5ClickPaused.h === 360,
     JSON.stringify(m5ClickPaused));
   // 데스크톱 정지 상태 스크린샷 (3종 모두 정지 상태로 찍기)
   await evaluate(`document.querySelectorAll('[data-m5-toggle][aria-pressed="false"]').forEach(b => b.click())`);
@@ -614,7 +657,7 @@ try {
   })()`);
   check('M5Stack GIF 재클릭으로 재생 복귀',
     !m5ClickPlay.pausedClass && m5ClickPlay.pressed === 'false' && m5ClickPlay.label.includes('애니메이션 정지') &&
-    m5ClickPlay.src === 'assets/img/m5stack/voice-companion.gif', JSON.stringify(m5ClickPlay));
+    m5ClickPlay.src === 'assets/img/m5stack/voice-companion.gif?v=adventure1', JSON.stringify(m5ClickPlay));
 
   // 키보드 Enter / Space 토글 (pomodoro 카드, 현재 paused 상태에서 Space → 재생, Enter → 정지)
   await evaluate(`document.querySelector('[data-m5-preview="pomodoro"] [data-m5-toggle]').focus()`);
@@ -657,7 +700,7 @@ try {
   check('prefers-reduced-motion: reduce 시 GIF 3종 모두 초기 정적 PNG 표시',
     m5Reduced.length === 3 &&
     m5Reduced.every(it => it.paused && it.pressed === 'true' && it.label.includes('애니메이션 재생') &&
-      it.state.includes('움직임 줄이기') && it.src.endsWith('-still.png') && it.w === 480 && it.h === 360),
+      it.state.includes('움직임 줄이기') && it.src.split('?')[0].endsWith('-still.png') && it.w === 480 && it.h === 360),
     JSON.stringify(m5Reduced));
   // reduced-motion 상태에서도 수동 재생 버튼으로 개별 재생 가능 확인
   await evaluate(`document.querySelector('[data-m5-preview="briefing"] [data-m5-toggle]').click()`);
@@ -769,11 +812,20 @@ try {
   check('갤러리: 영상은 media/ 안, 미리 받지 않음, 재생 컨트롤', gal.srcs.every(x => /^media\/[a-z0-9-]+\.mp4\|none\|true$/.test(x)), gal.srcs.join(' '));
   check('갤러리: 설명의 HTML 은 글자로, 문단 나눔, 퀘스트·길이 표시, 세로 영상', !gal.img && gal.text.includes('<img src=x') && gal.text.includes('OLED 표정 로봇') && gal.text.includes('1:15') && gal.paras === 2 && gal.portrait, JSON.stringify(gal));
   await shot('desktop-gallery');
+  check('데스크톱 갤러리: 세로 결과물은 나란히, 설명은 사진 아래, 가로 영상은 한 줄 전체', await evaluate(`(() => {
+    const box = s => document.querySelector(s).getBoundingClientRect(), a = box('#shot-oled-1'), b = box('#shot-face-1'), wide = box('#shot-old-one');
+    return Math.abs(a.top - b.top) < 2 && b.left > a.right && box('#shot-oled-1 .shot-info').top >= box('#shot-oled-1 .screen').bottom && wide.width > a.width * 1.9; })()`));
+  await go('#home');
+  check('홈 최근 결과물은 가장 최근 하나', await evaluate(`document.querySelectorAll('.latest-card').length === 1 && document.querySelector('.latest-card').getAttribute('href') === '#gallery/oled-1' &&
+    document.querySelector('main .section-head h2').textContent === '최근 결과물'`));
   await go('#quests', true);
-  await evaluate(`document.querySelector('#quest-robot a[href^="#gallery/"]').click()`);
+  await evaluate(`document.querySelector('#quest-robot .q-result').click()`);
   await sleep(400);
   check('퀘스트 카드의 결과물 링크로 최신 사진에 이동', await evaluate(`location.hash === '#gallery/oled-1' && document.activeElement?.id === 'shot-oled-1'`) === true);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await go('#home', true);
+  check('모바일 홈: 바로가기 2열, 누르는 높이 40px 이상', await evaluate(`(() => { const r = [...document.querySelectorAll('.shortcuts a')].map(a => a.getBoundingClientRect());
+    return r.length === 8 && new Set(r.map(x => Math.round(x.left))).size === 2 && r.every(x => x.height >= 40) && document.documentElement.scrollWidth <= innerWidth; })()`));
   await go('#m5stack', true);
   await evaluate(`document.querySelectorAll('[data-m5-toggle][aria-pressed="false"]').forEach(b => b.click())`);
   await sleep(200);

@@ -22,7 +22,7 @@
   };
 
   window.robotModel = ext => `<section class="panel lesson" id="robot-model" tabindex="-1">
-    <div class="eyebrow">3D / ASSEMBLY</div><h2>실사진으로 보는 조립 예상도</h2>
+    <h2>실사진으로 보는 조립 예상도</h2>
     <div class="model-actions" role="group" aria-label="로봇 구성">
       ${Object.entries(modes).map(([id, [name]]) => `<button type="button" data-mode="${id}">${name}</button>`).join('')}
     </div>

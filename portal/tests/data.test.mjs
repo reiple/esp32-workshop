@@ -46,6 +46,28 @@ test('퀘스트마다 단계가 있고, 수련장 연결이 실제 레슨을 가
   }
 });
 
+test('공방 진행도: 실제 단계만, 단계마다 한 번, 날짜와 포털 안의 근거 주소가 있다', () => {
+  for (const q of T.quests) {
+    assert.ok(Array.isArray(q.record), `${q.id}: record 없음 (기록이 없으면 빈 배열)`);
+    assert.equal(new Set(q.record.map(r => r.step)).size, q.record.length, `${q.id}: 같은 단계가 두 번`);
+    for (const r of q.record) {
+      assert.ok(Number.isInteger(r.step) && q.steps[r.step], `${q.id}: 없는 단계 ${r.step}`);
+      assert.match(r.date, /^\d{4}\.\d{2}\.\d{2}$/, `${q.id}: 날짜 형식`);
+      assert.match(r.href, /^#(gallery\/[a-z0-9-]+|log)$/, `${q.id}: 근거는 갤러리나 개발일지`);
+      assert.ok(r.source, `${q.id}: 근거 이름 없음`);
+    }
+  }
+});
+
+test('개발일지는 최신 기록부터 날짜순이다', () => {
+  const dates = T.log.map(e => e.date);
+  assert.deepEqual([...dates], [...dates].sort().reverse());
+});
+
+test('M5Stack 애니메이션 생성기에 지나갈 날짜를 그려 넣지 않는다', () => {
+  assert.doesNotMatch(read('../scripts/generate-m5stack-gifs.mjs'), /fillText\([^)]*(\d{1,2}\/\d{1,2}\b(?!\s*[·'])|도착 예정)/);
+});
+
 test('월드맵 챕터의 해금 조건이 실제 부품·퀘스트를 가리킨다', () => {
   const parts = new Set(ids(T.parts)), quests = new Set(ids(T.quests));
   for (const c of T.roadmap) {
@@ -154,10 +176,10 @@ test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아
     'M5Stack CoreS3 SE', 'ESP32-S3', '16MB Flash', '8MB PSRAM', '320×240',
     'ES7210', 'AW88298', 'AXP2101', '배터리 하단 모듈 미포함',
     'AI 음성 비서 로봇', '데스크 포모도로 &amp; 레트로 사운드보드', '공방 음성 브리핑 단말',
-    'assets/img/m5stack/voice-companion.gif',
+    'assets/img/m5stack/voice-companion.gif?v=',
     'assets/img/m5stack/pomodoro-soundboard.gif',
     'assets/img/m5stack/workshop-briefing.gif',
-    'assets/img/m5stack/voice-companion-still.png',
+    'assets/img/m5stack/voice-companion-still.png?v=',
     'assets/img/m5stack/pomodoro-soundboard-still.png',
     'assets/img/m5stack/workshop-briefing-still.png',
     'data-m5-toggle',
@@ -173,7 +195,7 @@ test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아
   vm.runInNewContext(src, rctx);
   const htmlReduced = rctx.window.m5stackChallenge(esc, ext, T);
   assert.equal((htmlReduced.match(/aria-pressed="true"/g) || []).length, 3, 'reduced-motion 초기 상태는 3종 모두 정지(aria-pressed=true)');
-  assert.equal((htmlReduced.match(/src="assets\/img\/m5stack\/[a-z-]+-still\.png"/g) || []).length, 3, 'reduced-motion 초기 src는 정적 PNG 3종');
+  assert.equal((htmlReduced.match(/src="assets\/img\/m5stack\/[a-z-]+-still\.png(\?v=\w+)?"/g) || []).length, 3, 'reduced-motion 초기 src는 정적 PNG 3종');
   assert.ok(htmlReduced.includes('애니메이션 재생'), 'reduced-motion 초기 버튼 라벨은 애니메이션 재생');
 
   const htmlShipping = mctx.window.m5stackChallenge(esc, ext, {

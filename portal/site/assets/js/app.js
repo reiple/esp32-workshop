@@ -9,32 +9,32 @@
   const ext = (url, label, cls = '') => `<a class="ext${cls && ' ' + cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span></a>`;
 
   const MENUS = [
-    { id: 'robot', name: '첫번째 로봇', en: 'CHALLENGE 01', desc: '터치로 표정을 바꾸는 탁상 로봇' },
-    { id: 'm5stack', name: 'M5Stack 도전', en: 'CHALLENGE 02', desc: 'CoreS3 SE 음성·터치 프로젝트 3선' },
-    { id: 'openglass', name: 'OpenGlass AI 안경 클립', en: 'CHALLENGE 03', desc: '안경 옆 카메라로 찍고 iPhone 이어폰으로 답 듣기' },
-    { id: 'home', name: '작업실', en: 'HOME', desc: '오늘의 퀘스트와 공방 현황' },
-    { id: 'quests', name: '퀘스트', en: 'QUESTS', desc: '프로젝트별 제작 단계와 준비물' },
-    { id: 'inventory', name: '부품창고', en: 'INVENTORY', desc: '보유 · 배송 대기 · 출력 요청 부품' },
-    { id: 'people', name: '주요 인물', en: 'CHARACTERS', desc: '공방을 돕는 장인과 동료들' },
-    { id: 'pinout', name: '배선도', en: 'PINOUT', desc: 'DevKitC V4 핀맵과 모듈 연결' },
-    { id: 'guides', name: '수련장', en: 'GUIDES', desc: '개발 환경 준비와 예제 코드' },
-    { id: 'roadmap', name: '월드맵', en: 'ROADMAP', desc: '챕터별 진행 지도' },
-    { id: 'log', name: '개발일지', en: 'CHANGELOG', desc: '주문 · 수령 · 작업 기록' },
-    { id: 'links', name: '자료실', en: 'LINKS', desc: '공식 문서와 라이브러리' },
-    { id: 'gallery', name: '갤러리', en: 'GALLERY', desc: '날짜별 작업 결과물 사진과 영상' }
+    { id: 'robot', name: '첫번째 로봇', code: 'CHALLENGE 01', desc: '터치로 표정을 바꾸는 탁상 로봇' },
+    { id: 'm5stack', name: 'M5Stack 도전', code: 'CHALLENGE 02', desc: 'CoreS3 SE 음성·터치 프로젝트 3선' },
+    { id: 'openglass', name: 'OpenGlass AI 안경 클립', code: 'CHALLENGE 03', desc: '안경 옆 카메라로 찍고 iPhone 이어폰으로 답 듣기' },
+    { id: 'home', name: '작업실', desc: '오늘의 퀘스트와 공방 현황' },
+    { id: 'quests', name: '퀘스트', desc: '프로젝트별 제작 단계와 준비물' },
+    { id: 'inventory', name: '부품창고', desc: '보유 · 배송 대기 · 출력 요청 부품' },
+    { id: 'people', name: '주요 인물', desc: '공방을 돕는 장인과 동료들' },
+    { id: 'pinout', name: '배선도', desc: 'DevKitC V4 핀맵과 모듈 연결' },
+    { id: 'guides', name: '수련장', desc: '개발 환경 준비와 예제 코드' },
+    { id: 'roadmap', name: '월드맵', desc: '챕터별 진행 지도' },
+    { id: 'log', name: '개발일지', desc: '주문 · 수령 · 작업 기록' },
+    { id: 'links', name: '자료실', desc: '공식 문서와 라이브러리' },
+    { id: 'gallery', name: '갤러리', desc: '날짜별 작업 결과물 사진과 영상' }
   ];
   const menu = id => MENUS.find(m => m.id === id);
   /* 상단 메뉴: 그룹(펼침 메뉴)과 단독 메뉴 */
   const NAV = [
     { group: 'workshop', name: '작업실', icon: 'home', items: ['home', 'inventory', 'pinout', 'log', 'links'] },
-    { group: 'journal', name: '공방 일지', icon: 'journal', items: ['quests', 'guides', 'roadmap'] },
+    { group: 'journal', name: '모험', icon: 'roadmap', items: ['quests', 'guides', 'roadmap'] },
     { group: 'challenges', name: '도전 과제', icon: 'robot', items: ['robot', 'm5stack', 'openglass'] },
     { route: 'people' },
     { route: 'gallery' }
   ];
   const navLabel = id => id === 'home' ? '작업실 홈' : menu(id).name;
 
-  /* ---------- 진행도 저장 (이 브라우저의 localStorage) ---------- */
+  /* ---------- 방문자 개인 체크 (이 브라우저의 localStorage) ---------- */
   const STORE = 'esp32toy.progress.v1';
   let done = {}, canSave = true;
   try {
@@ -54,105 +54,132 @@
     catch { canSave = false; }
   }
 
-  const questDone = q => q.steps.filter((_, j) => done[q.id + '-' + j]).length;
-  const totalSteps = T.quests.reduce((n, q) => n + q.steps.length, 0);
-  const doneSteps = () => T.quests.reduce((n, q) => n + questDone(q), 0);
+  const sum = count => T.quests.reduce((n, q) => n + count(q), 0);
+  const totalSteps = sum(q => q.steps.length);
+  // 개인 체크: 이 브라우저에서만 보인다
+  const myDone = q => q.steps.filter((_, j) => done[q.id + '-' + j]).length;
+  // 공방 진행도: data.js 의 record. 누구에게나 같다
+  const recordOf = (q, j) => q.record.find(r => r.step === j);
+  const questDone = q => q.steps.filter((_, j) => recordOf(q, j)).length;
+  const questClear = q => questDone(q) === q.steps.length;
   const partById = id => T.parts.find(p => p.id === id);
   /* 도착 예정일은 아직 받지 않은 부품에만 보여 준다. 받은 뒤에도 Notion 에는 날짜가 남아 있다 */
   const etaOf = p => p.status === 'owned' ? '' : p.eta || '';
   const partsOf = q => T.parts.filter(p => p.quests.includes(q.id));
 
+  // 공방의 다음 할 일: 이미 시작한 퀘스트가 있으면 그것부터 잇는다
   function nextQuest() {
-    for (const q of T.quests) {
-      const j = q.steps.findIndex((_, i) => !done[q.id + '-' + i]);
-      if (j >= 0) return { q, step: q.steps[j] };
-    }
-    return null;
+    const open = T.quests.filter(q => !questClear(q)), q = open.find(x => questDone(x)) || open[0];
+    return q ? { q, step: q.steps.find((_, j) => !recordOf(q, j)) } : null;
   }
 
   /* ---------- 공통 조각 ---------- */
   const statusBadge = s => `<span class="badge c-${T.status[s].color}">${esc(T.status[s].label)}</span>`;
   const bar = (value, max, label) =>
     `<div class="bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}"><span style="width:${max ? Math.round(value / max * 100) : 0}%"></span></div>`;
+  // 제목 위 작은 글씨는 정보가 있을 때만: 도전 과제 번호, 또는 이 화면이 속한 메뉴 묶음
+  const kicker = m => m.code || NAV.find(n => n.items?.includes(m.id))?.name || '';
+  // 단계 맨 위 상자: 무엇을 하고, 무엇이 되면 끝인지 (첫번째 로봇 · OpenGlass)
+  const stepTodo = (next, finish) => `<dl class="todo"><div><dt>다음 할 일</dt><dd>${next}</dd></div><div><dt>완료 기준</dt><dd>${finish}</dd></div></dl>`;
   const pageHead = (m, lead) =>
-    `<header class="page-head"><p class="eyebrow">ESP32 TOY / ${esc(m.en)}</p><h1 tabindex="-1">${esc(m.name)}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</header>`;
+    `<header class="page-head">${kicker(m) ? `<p class="eyebrow">${esc(kicker(m))}</p>` : ''}<h1 tabindex="-1">${esc(m.name)}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</header>`;
 
   /* ---------- 작업실 (홈) ---------- */
+  // 최근 결과물 하나. 갤러리가 비어 있으면 자리를 비워 두지 않고 나머지를 넓게 쓴다
+  function latestShot() {
+    const g = T.gallery[0], still = g && (g.image || g.poster);
+    if (!g) return '';
+    return `
+  <section class="latest">
+    <div class="section-head"><h2>최근 결과물</h2><a class="more" href="#gallery">갤러리 전체 →</a></div>
+    <a class="panel latest-card" href="#gallery/${esc(g.id)}">
+      ${still ? `<img src="media/${esc(still)}" alt="" decoding="async">` : ''}
+      <span><small class="date">${dayLabel(g.date)}</small><b>${esc(g.title)}</b></span>
+    </a>
+  </section>`;
+  }
   function home() {
-    const next = nextQuest(), d = doneSteps(), lv = 1 + Math.floor(d / 3);
-    const shipping = T.parts.filter(p => p.status === 'shipping');
+    const next = nextQuest(), d = sum(questDone), mine = sum(myDone), lv = 1 + Math.floor(d / 3);
+    const shipping = T.parts.filter(p => p.status === 'shipping'), shot = latestShot();
     const talk = next
-      ? `어서 오세요, 모험가님! 오늘의 퀘스트는 <em>${esc(next.q.name)}</em>. 다음 단계는 “${esc(next.step)}”입니다.`
-      : '모든 퀘스트를 끝냈어요! 새 퀘스트는 data.js에 추가할 수 있어요.';
+      ? `어서 오세요, 모험가님! 공방은 지금 <em>${esc(next.q.name)}</em>에 도전하고 있어요. 다음 할 일은 “${esc(next.step)}”예요.`
+      : '공방의 모든 퀘스트를 끝냈어요! 갤러리에서 결과물을 구경해 보세요.';
     return `
 <section class="hero">
   <canvas class="scene" data-scene aria-hidden="true"></canvas>
   <div class="hero-intro">
-    <p class="eyebrow">✦ ESP32 TOY WORKSHOP</p>
+    <p class="eyebrow">✦ ESP32 TOY</p>
     <h1 tabindex="-1">도트 공방</h1>
     <div class="dialog"><canvas class="sprite face" data-mascot aria-hidden="true"></canvas><p><b>TOY-BOT</b>${talk}</p></div>
     <div class="actions">
-      <a class="btn btn-gold" href="#quests${next ? '/' + next.q.id : ''}">▶ 퀘스트 이어하기</a>
+      <a class="btn btn-gold" href="#quests${next ? '/' + next.q.id : ''}">▶ 퀘스트 보기</a>
       <a class="btn" href="#inventory">부품창고 열기</a>
     </div>
   </div>
 </section>
 
-<section class="player panel" aria-label="진행 상태">
-  <div><p class="eyebrow">PLAYER</p><p class="lv">Lv.${lv} <small>견습 메이커</small></p></div>
-  <div class="exp"><div class="exp-label"><span>EXP</span><span>${d} / ${totalSteps} 단계</span></div>${bar(d, totalSteps, '전체 제작 단계 진행도')}</div>
-  <div><p class="eyebrow">QUEST</p><p class="lv">${T.quests.filter(q => questDone(q) === q.steps.length).length} / ${T.quests.length} <small>완료</small></p></div>
+<section class="player panel" aria-label="공방 진행도">
+  <p class="lv">Lv.${lv} <small>견습 메이커</small></p>
+  <div class="exp"><div class="exp-label"><span>공방 진행도</span><span>${d} / ${totalSteps} 단계</span></div>${bar(d, totalSteps, '공방 진행도')}
+    <p class="my-checks">이 브라우저의 체크 ${mine} / ${totalSteps} · 나에게만 보입니다</p></div>
+  <p class="lv">${T.quests.filter(questClear).length} / ${T.quests.length} <small>퀘스트 완료</small></p>
 </section>
 
+<div class="home-top${shot ? '' : ' no-shot'}">${shot}
+  <section class="home-challenges">
+    <div class="section-head"><h2>도전 과제</h2></div>
+    <div class="tiles">
+      ${NAV.find(n => n.group === 'challenges').items.map(menu).map(m => `
+      <a class="tile panel" href="#${m.id}">
+        <canvas class="sprite" data-menu="${m.id}" aria-hidden="true"></canvas>
+        <span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span>
+      </a>`).join('')}
+    </div>
+  </section>
+  <section class="home-log">
+    <div class="section-head"><h2>최근 기록</h2><a class="more" href="#log">개발일지 전체 →</a></div>
+    <div class="panel">${T.log.slice(0, 3).map(logRow).join('')}</div>
+  </section>
+</div>
+
 <div class="section-head"><h2>부품창고</h2><a class="more" href="#inventory">전체 보기 →</a></div>
-<section class="grid g3">
+<section class="stats">
   ${Object.entries(T.status).map(([k, s]) => `
   <a class="stat panel" href="#inventory/${k}">
-    <span class="rank c-${s.color}">${s.rank}</span>
+    <span class="rank c-${s.color}" aria-hidden="true">${s.rank}</span>
     <span><small>${esc(s.label)}</small><b>${T.parts.filter(p => p.status === k).length}</b> 항목</span>
   </a>`).join('')}
 </section>
+${shipping.length ? `
+<section class="panel incoming">
+  <h2>도착 예정</h2>
+  ${shipping.map(p => `
+  <div class="line row"><span><b>${esc(p.name)}</b><small class="block">${esc(p.spec)}</small></span><span class="badge c-gold">${esc(p.eta || '미정')}</span></div>`).join('')}
+</section>` : ''}
 
-<div class="section-head"><h2>공방 메뉴</h2></div>
-${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).filter(Boolean)
-    .concat([['그 밖의 곳', NAV.filter(n => n.route).map(n => n.route)]]).map(([title, ids]) => `
-<h3 class="tile-group">${esc(title)}</h3>
-<section class="grid g4 tiles">
-  ${ids.map(id => menu(id)).map(m => `
-  <a class="tile panel" href="#${m.id}">
-    <canvas class="sprite" data-menu="${m.id}" aria-hidden="true"></canvas>
-    <span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span>
-  </a>`).join('')}
-</section>`).join('')}
-
-<section class="split">
-  <article class="panel">
-    <p class="eyebrow">INCOMING</p><h2>도착 예정</h2>
-    ${shipping.length ? shipping.map(p => `
-    <div class="line row"><span><b>${esc(p.name)}</b><small class="block">${esc(p.spec)}</small></span><span class="badge c-gold">${esc(p.eta || '미정')}</span></div>`).join('') : '<p class="line">배송 대기 중인 부품이 없습니다.</p>'}
-  </article>
-  <article class="panel">
-    <p class="eyebrow">CHANGELOG</p><h2>최근 기록</h2>
-    ${T.log.slice(0, 3).map(logRow).join('')}
-    <a class="more line block" href="#log">개발일지 전체 →</a>
-  </article>
-</section>`;
+<div class="section-head"><h2>바로가기</h2></div>
+<nav class="shortcuts" aria-label="바로가기">
+  ${['quests', 'guides', 'roadmap', 'pinout', 'log', 'links', 'people', 'gallery'].map(menu).map(m => `
+  <a class="panel" href="#${m.id}"><canvas class="sprite" data-menu="${m.id}" aria-hidden="true"></canvas><span>${esc(m.name)}</span></a>`).join('')}
+</nav>`;
   }
 
   /* ---------- 퀘스트 ---------- */
   function questCard(q, i) {
-    const n = questDone(q), parts = partsOf(q), missing = parts.filter(p => p.status !== 'owned');
+    const n = questDone(q), mine = myDone(q), parts = partsOf(q), missing = parts.filter(p => p.status !== 'owned');
     return `
-<article class="panel quest${n === q.steps.length ? ' cleared' : ''}" id="quest-${q.id}" data-quest="${q.id}">
-  <div class="row"><p class="eyebrow">QUEST 0${i + 1} · ${esc(q.tag)}</p>${n === q.steps.length ? '<span class="badge c-mint">CLEAR</span>' : ''}</div>
+<article class="panel quest${questClear(q) ? ' cleared' : ''}" id="quest-${q.id}" data-quest="${q.id}">
+  <div class="row"><p class="eyebrow">QUEST 0${i + 1} · ${esc(q.tag)}</p>${questClear(q) ? '<span class="badge c-mint">CLEAR</span>' : ''}</div>
   <h2>${esc(q.name)}</h2>
   <p>${esc(q.summary)}</p>
-  <div class="exp-label"><span>진행도</span><span class="q-count">${n} / ${q.steps.length}</span></div>
-  ${bar(n, q.steps.length, q.name + ' 진행도')}
+  <div class="exp-label"><span>공방 진행도</span><span class="q-public">${n} / ${q.steps.length}</span></div>
+  ${bar(n, q.steps.length, q.name + ' 공방 진행도')}
   <ol class="steps">
-    ${q.steps.map((s, j) => `
-    <li><label class="check"><input type="checkbox" data-step="${q.id}-${j}" ${done[q.id + '-' + j] ? 'checked' : ''}><span>${esc(s)}</span></label></li>`).join('')}
+    ${q.steps.map((s, j) => { const r = recordOf(q, j); return `
+    <li><label class="check"><input type="checkbox" data-step="${q.id}-${j}" ${done[q.id + '-' + j] ? 'checked' : ''}><span>${esc(s)}</span></label>${r
+      ? `<p class="proof"><span class="badge c-mint">공방 완료</span> <a href="${esc(r.href)}">${esc(r.date)} ${esc(r.source)}</a></p>` : ''}</li>`; }).join('')}
   </ol>
+  <p class="my-checks">이 브라우저의 체크 <span class="q-count">${mine} / ${q.steps.length}</span></p>
   <details>
     <summary>준비물 ${parts.length}종${missing.length ? ` · <span class="warn-text">미보유 ${missing.length}</span>` : ''}</summary>
     <ul class="req">${parts.map(p => `<li><span>${esc(p.name)}</span>${statusBadge(p.status)}</li>`).join('') || '<li>등록된 준비물이 없습니다.</li>'}</ul>
@@ -160,11 +187,11 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   </details>
   ${parts.filter(x => x.status === 'printing' && crafter(x)).map(x => `<p class="fine npc-note">${esc(x.name)}: <a href="#people/${esc(crafter(x).id)}">${esc(crafter(x).name)}</a>께 출력 의뢰 중</p>`).join('')}
   ${q.guide ? `<a class="more block" href="#guides/${q.guide}">관련 수련 보기 →</a>` : ''}
-  ${(() => { const g = T.gallery.filter(x => x.quest === q.id); return g.length ? `<a class="more block" href="#gallery/${esc(g[0].id)}">결과물 ${g.length}개 보기 →</a>` : ''; })()}
+  ${(() => { const g = T.gallery.filter(x => x.quest === q.id); return g.length ? `<a class="more block q-result" href="#gallery/${esc(g[0].id)}">결과물 ${g.length}개 보기 →</a>` : ''; })()}
 </article>`;
   }
   function quests(sub) {
-    return pageHead(menu('quests'), '각 단계는 직접 확인한 뒤 체크하세요. 진행도는 이 브라우저에 저장됩니다.') +
+    return pageHead(menu('quests'), '공방 진행도는 갤러리와 개발일지에 기록이 있는 단계만 셉니다. 네모 칸은 따라 하면서 쓰는 개인 체크이며 이 브라우저에만 저장됩니다.') +
       `<section class="grid g3">${T.quests.map(questCard).join('')}</section>`;
   }
 
@@ -263,7 +290,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
 </section>
 <p class="count" id="inv-count" aria-live="polite"></p>
 <section class="slots" id="inv-grid"></section>
-<p class="fine" id="inv-source">부품 정보: ${esc(sourceLabel())}${T.sync ? ' (1시간마다 갱신)' : ''} · 구매처 링크는 새 탭에서 열립니다.</p>
+<p class="fine" id="inv-source">부품 정보: ${esc(sourceLabel())}${T.sync ? ' · Notion 기록을 자동으로 반영합니다' : ''} · 구매처 링크는 새 탭에서 열립니다.</p>
 <dialog id="item-dialog" aria-labelledby="item-title"></dialog>`;
   }
   function filterParts() {
@@ -372,7 +399,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     <h3>의뢰하는 법</h3>
     <ol class="bullets">
       <li>출력할 케이스 모델(예: MakerWorld의 BOBO 3.0)을 고릅니다.</li>
-      <li>Notion <b>ESP32 부품창고</b>에 분류 ‘케이스’, 상태 ‘출력 요청’으로 행을 추가하고 링크를 적습니다. 동기화(1시간 간격)가 성공한 뒤 페이지를 새로 열면 이 목록에 나타납니다.</li>
+      <li>Notion <b>ESP32 부품창고</b>에 분류 ‘케이스’, 상태 ‘출력 요청’으로 행을 추가하고 링크를 적습니다. Notion 기록을 자동으로 반영하며, 동기화가 성공한 뒤 페이지를 새로 열면 이 목록에 나타납니다.</li>
       <li>${esc(p.name)}께 모델과 필요한 수량을 전달합니다.</li>
       <li>완성된 케이스를 받으면 상태를 ‘보유’로 바꿔 의뢰를 마무리합니다.</li>
     </ol>
@@ -380,7 +407,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
 </article>`;
   }
   function people() {
-    return pageHead(menu('people'), '공방의 모험을 함께하는 인물들입니다. 초상화는 실제 모습이 아니라 상상으로 그린 도트 일러스트예요.') +
+    return pageHead(menu('people'), '공방의 모험을 함께하는 인물들입니다. 초상화는 실제 모습이 아니라 상상으로 그린 도트 일러스트입니다.') +
       (T.people || []).map(personCard).join('');
   }
 
@@ -398,7 +425,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
       : `<video controls playsinline preload="none" src="media/${esc(g.video)}"${g.poster ? ` poster="media/${esc(g.poster)}"` : ''} aria-label="${esc(g.title)} 영상"></video>`}
   </div>
   <div class="shot-info">
-    <p class="eyebrow">${q ? `QUEST · ${esc(q.name)}` : 'RESULT'}${g.seconds ? ` · ${runtime(g.seconds)}` : ''}</p>
+    <p class="eyebrow">${[q && 'QUEST · ' + esc(q.name), g.seconds && runtime(g.seconds)].filter(Boolean).join(' · ') || '결과물'}</p>
     <h3>${esc(g.title)}</h3>
     ${g.desc ? g.desc.split(/\n{2,}/).map(t => `<p>${esc(t)}</p>`).join('') : ''}
     ${g.image ? `<p><a class="more" href="media/${esc(g.image)}" aria-label="${esc(g.title)} 사진 크게 보기">사진 크게 보기 →</a></p>` : ''}
@@ -406,14 +433,16 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   </div>
 </article>`;
   }
+  // 세로 결과물 하나뿐인 날은 반 칸만 써서 다음 날짜와 나란히 놓는다
+  const halfDay = shots => shots.length === 1 && shots[0].orientation === 'portrait';
   function gallery() {
     const days = [...new Set(T.gallery.map(g => g.date))];
     return pageHead(menu('gallery'), '작업 결과물을 날짜별로 모았습니다.') + (days.length
-      ? days.map(d => `
-<section class="gallery-day">
-  <h2 class="day-head"><span class="date">${dayLabel(d)}</span><small>${T.gallery.filter(g => g.date === d).length}개</small></h2>
-  ${T.gallery.filter(g => g.date === d).map(shotCard).join('')}
-</section>`).join('')
+      ? `<div class="gallery-days">${days.map(d => [d, T.gallery.filter(g => g.date === d)]).map(([d, shots]) => `
+<section class="gallery-day${halfDay(shots) ? ' half' : ''}">
+  <h2 class="day-head"><span class="date">${dayLabel(d)}</span><small>${shots.length}개</small></h2>
+  <div class="shots">${shots.map(shotCard).join('')}</div>
+</section>`).join('')}</div>`
       : `<article class="panel empty"><h2>아직 올린 결과물이 없습니다</h2></article>`);
   }
 
@@ -470,7 +499,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   </article>`).join('')}
 </section>
 <section class="panel">
-  <p class="eyebrow">CAUTION</p><h2>배선 주의 사항</h2>
+  <h2>배선 주의 사항</h2>
   <ul class="bullets">
     <li>모든 모듈 전원은 <b>3V3</b>에서 받습니다. 3V3와 GND는 브레드보드 전원 레일에서 나눠 쓰세요.</li>
     <li><b>GPIO6~11</b>은 보드 내장 플래시가 쓰는 핀이라 연결하면 부팅이 멈춥니다.</li>
@@ -584,7 +613,7 @@ void loop() {
 }` }
   ];
   function guides(sub) {
-    return pageHead(menu('guides'), 'Arduino IDE 기준 예제입니다. 레벨 순서대로 따라 하면 퀘스트에 필요한 기술을 익힐 수 있어요.') + `
+    return pageHead(menu('guides'), 'Arduino IDE 기준 예제입니다. 레벨 순서대로 따라 하면 퀘스트에 필요한 기술을 익힐 수 있습니다.') + `
 <nav class="panel toc" aria-label="수련 목록">
   ${LESSONS.map((l, i) => `<a href="#guides/${l.id}"><span class="badge c-${['mint', 'gold', 'violet'][l.lv - 1]}">Lv.${l.lv}</span> ${i + 1}. ${esc(l.title)}</a>`).join('')}
 </nav>
@@ -605,7 +634,7 @@ ${LESSONS.map((l, i) => `
       return { clear: ps.every(p => p.status === 'owned'), progress: [ps.filter(p => p.status === 'owned').length, ps.length], unit: '부품' };
     }
     const q = T.quests.find(x => x.id === c.unlock.quest);
-    return { clear: questDone(q) === q.steps.length, progress: [questDone(q), q.steps.length], unit: '단계', quest: q };
+    return { clear: questClear(q), progress: [questDone(q), q.steps.length], unit: '단계', quest: q };
   }
   function roadmap() {
     let current = false;
@@ -613,7 +642,8 @@ ${LESSONS.map((l, i) => `
       const st = chapterState(c);
       let cls = 'locked', label = '잠김';
       if (st.clear) { cls = 'clear'; label = 'CLEAR'; }
-      else if (!current) { current = true; cls = 'current'; label = '진행 중'; }
+      // 이미 시작한 퀘스트의 챕터는 앞 챕터가 남아 있어도 잠그지 않는다
+      else if (!current || (st.quest && st.progress[0])) { current = true; cls = 'current'; label = '진행 중'; }
       return `
 <li class="node ${cls} ${i % 2 ? 'r' : 'l'}">
   <span class="flag" aria-hidden="true">${st.clear ? '★' : i + 1}</span>
@@ -627,7 +657,7 @@ ${LESSONS.map((l, i) => `
   </div>
 </li>`;
     });
-    return pageHead(menu('roadmap'), '챕터는 부품 수령과 퀘스트 진행도에 따라 자동으로 열립니다.') + `<ol class="worldmap">${nodes.join('')}</ol>`;
+    return pageHead(menu('roadmap'), '챕터는 부품 수령과 공방 진행도에 따라 자동으로 열립니다.') + `<ol class="worldmap">${nodes.join('')}</ol>`;
   }
 
   /* ---------- 개발일지 · 자료실 ---------- */
@@ -648,13 +678,13 @@ ${LESSONS.map((l, i) => `
 
   /* ---------- 라우터와 그리기 ---------- */
   function robot() {
-    return pageHead(menu('robot'), menu('robot').desc) + window.robotGuide(esc, ext);
+    return pageHead(menu('robot'), menu('robot').desc) + window.robotGuide(esc, ext, stepTodo);
   }
   function m5stack() {
     return pageHead(menu('m5stack'), 'M5Stack CoreS3 SE 전용 도전 과제입니다. 납땜 없이 컬러 터치·듀얼 마이크·1W 스피커로 만들 수 있는 3가지 프로젝트와 예상 동작을 정리했습니다.') + window.m5stackChallenge(esc, ext, T);
   }
   function openglass() {
-    return pageHead(menu('openglass'), '평소 쓰는 안경에 XIAO ESP32-S3 Sense를 달아 눈앞을 찍습니다. 사진을 보고 AI가 답하면 iPhone에 연결한 이어폰으로 한국어 답을 듣습니다.') + window.openGlassChallenge(ext);
+    return pageHead(menu('openglass'), '평소 쓰는 안경에 XIAO ESP32-S3 Sense를 달아 눈앞을 찍습니다. 사진을 보고 AI가 답하면 iPhone에 연결한 이어폰으로 한국어 답을 듣습니다.') + window.openGlassChallenge(ext, stepTodo);
   }
   const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot, m5stack, openglass };
   const main = $('#main');
@@ -773,14 +803,10 @@ ${LESSONS.map((l, i) => `
       done[t.dataset.step] = t.checked;
       if (!t.checked) delete done[t.dataset.step];
       save();
-      const card = t.closest('[data-quest]'), q = T.quests.find(x => x.id === card.dataset.quest), n = questDone(q);
+      const card = t.closest('[data-quest]'), q = T.quests.find(x => x.id === card.dataset.quest), n = myDone(q);
       $('.q-count', card).textContent = `${n} / ${q.steps.length}`;
-      const b = $('.bar', card);
-      b.setAttribute('aria-valuenow', n);
-      b.firstElementChild.style.width = Math.round(n / q.steps.length * 100) + '%';
-      card.classList.toggle('cleared', n === q.steps.length);
-      if (!canSave) toast('저장할 수 없는 환경입니다. 이 화면에서만 유지돼요.');
-      else if (n === q.steps.length && t.checked) toast(`퀘스트 클리어! ${q.name}`);
+      if (!canSave) toast('저장할 수 없는 환경입니다. 이 화면에서만 유지됩니다.');
+      else if (n === q.steps.length && t.checked) toast(`내 체크 완료! ${q.name}`);
     }
     if (t.id === 'inv-cat') { inv.cat = t.value; drawInventory(); }
     if (t.id === 'inv-quest') { inv.quest = t.value; drawInventory(); }
@@ -832,7 +858,7 @@ ${LESSONS.map((l, i) => `
     }, 3800);
   }
 
-  /* ---------- Notion 동기화 데이터 (esp32-toy-sync 가 1시간마다 갱신) ---------- */
+  /* ---------- Notion 동기화 데이터 (매일 오전 9시 갱신) ---------- */
   /* parts.json 검사는 guard.js(window.PartGuard)가 맡는다 */
   async function loadSynced() {
     try {

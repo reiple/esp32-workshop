@@ -46,16 +46,18 @@ window.TOY = {
       source: '3D 프린팅', quests: [] }
   ],
 
+  /* 퀘스트의 record 는 모두에게 보이는 공방 진행도다. 갤러리나 개발일지에 확인된 기록이 있는 단계만 근거 주소와 함께 적는다.
+   * step 은 steps 의 순서(0부터). 방문자가 직접 누르는 체크는 각자의 브라우저에만 저장되며 여기와 섞이지 않는다 */
   quests: [
-    { id: 'cube', name: '투명 큐브 디스플레이', tag: 'MAIN', summary: 'OLED 화면을 빔 스플리터 큐브에 비춰 공중에 떠 있는 글자를 만든다.',
+    { id: 'cube', name: '투명 큐브 디스플레이', tag: 'MAIN', summary: 'OLED 화면을 빔 스플리터 큐브에 비춰 공중에 떠 있는 글자를 만듭니다.',
       steps: ['OLED에 흰색 테스트 문구 표시', '큐브와 OLED의 위치를 바꿔 가며 반사상 확인', '글자 좌우 방향과 밝기 조정'],
-      guide: 'mirror' },
-    { id: 'robot', name: 'OLED 표정 로봇', tag: 'MAIN', summary: 'OLED에 눈을 그리고, 터치하면 표정이 바뀌는 작은 로봇.',
-      steps: ['I2C 주소 검색 후 눈 모양 출력', 'GPIO4 터치에 표정 변경 연결', '케이스에 넣어 조립'],
-      guide: 'touch' },
-    { id: 'amoled', name: 'AMOLED 대시보드', tag: 'SIDE', summary: 'ESP32-S3 AMOLED 터치 보드로 정보 화면을 만든다.',
+      record: [], guide: 'mirror' },
+    { id: 'robot', name: 'OLED 표정 로봇', tag: 'MAIN', summary: 'OLED에 눈을 그리고, 터치하면 표정이 바뀌는 작은 로봇을 만듭니다.',
+      steps: ['OLED에 눈 모양 출력', 'GPIO4 터치에 표정 변경 연결', '케이스에 넣어 조립'],
+      record: [{ step: 0, date: '2026.12.12', source: '갤러리 ‘표정 표시’', href: '#gallery/2026-12-12-face' }], guide: 'touch' },
+    { id: 'amoled', name: 'AMOLED 대시보드', tag: 'SIDE', summary: 'ESP32-S3 AMOLED 터치 보드로 정보 화면을 만듭니다.',
       steps: ['보드 모델명 확인', '제조사 화면 예제 실행', '터치로 정보 화면 전환'],
-      guide: null }
+      record: [], guide: null }
   ],
 
   /* 주요 인물: crafts.category 의 부품(예: 케이스)은 이 인물의 의뢰 목록과 부품창고 상세 창에 연결된다 */
@@ -68,20 +70,20 @@ window.TOY = {
         '부품창고에서 분류가 ‘케이스’이고 상태가 ‘출력 요청’인 항목은 모두 Zoltas님의 작업대로 향합니다. 완성된 케이스를 받으면 상태를 ‘보유’로 바꿔 의뢰를 마무리하세요.'
       ],
       skills: [
-        ['적층의 손길', '도면을 한 층씩 쌓아 실물 케이스로 만든다'],
-        ['맞춤 감각', '보드·화면·센서 자리가 들어맞는지 꼼꼼히 살핀다'],
-        ['장인의 마감', '출력물을 다듬어 조립하기 좋게 건넨다']
+        ['적층의 손길', '도면을 한 층씩 쌓아 실물 케이스로 만듭니다'],
+        ['맞춤 감각', '보드·화면·센서 자리가 들어맞는지 꼼꼼히 살핍니다'],
+        ['장인의 마감', '출력물을 다듬어 조립하기 좋게 건넵니다']
       ],
       crafts: { category: 'case' } }
   ],
 
   /* 월드맵: 각 장(chapter)은 퀘스트 진행도나 부품 상태로 열린다 */
   roadmap: [
-    { id: 'c1', name: '시작의 마을', desc: '보드와 화면, 센서를 손에 넣고 개발 환경을 준비한다.', unlock: { parts: ['devkitc', 'oled-i2c', 'ttp223', 'breadboard'] } },
-    { id: 'c2', name: '빛의 동굴', desc: '빔 스플리터 큐브로 투명 디스플레이를 완성한다.', unlock: { quest: 'cube' } },
-    { id: 'c3', name: '표정의 숲', desc: '터치에 반응하는 OLED 표정 로봇을 만든다.', unlock: { quest: 'robot' } },
-    { id: 'c4', name: '배송의 항구', desc: '주문한 SPI OLED와 AMOLED 보드를 받는다.', unlock: { parts: ['oled-spi', 'oled-i2c-2', 'amoled-s3'] } },
-    { id: 'c5', name: '수정 탑', desc: 'AMOLED 터치 대시보드를 완성한다.', unlock: { quest: 'amoled' } }
+    { id: 'c1', name: '시작의 마을', desc: '보드와 화면, 센서를 손에 넣고 개발 환경을 준비합니다.', unlock: { parts: ['devkitc', 'oled-i2c', 'ttp223', 'breadboard'] } },
+    { id: 'c2', name: '빛의 동굴', desc: '빔 스플리터 큐브로 투명 디스플레이를 완성합니다.', unlock: { quest: 'cube' } },
+    { id: 'c3', name: '표정의 숲', desc: '터치에 반응하는 OLED 표정 로봇을 만듭니다.', unlock: { quest: 'robot' } },
+    { id: 'c4', name: '배송의 항구', desc: '주문한 SPI OLED와 AMOLED 보드를 받습니다.', unlock: { parts: ['oled-spi', 'oled-i2c-2', 'amoled-s3'] } },
+    { id: 'c5', name: '수정 탑', desc: 'AMOLED 터치 대시보드를 완성합니다.', unlock: { quest: 'amoled' } }
   ],
 
   wiring: [
@@ -91,6 +93,13 @@ window.TOY = {
   ],
 
   log: [
+    { date: '2026.12.23', title: '화면 1차 손질', body: '지난 도착일 정리 · 부품 상세 창 버튼 순서 · 모바일 배선표 먼저 보기' },
+    { date: '2026.12.22', title: '갤러리에 사진 추가', body: 'BOBO 3.0 케이스에 OLED를 장착한 사진 · 부품 상세에서 원본 모델과 장착 사진으로 연결' },
+    { date: '2026.12.21', title: '도전 과제 ‘OpenGlass AI 안경 클립’ 추가', body: '부품 구매부터 사진, 음성 답변, 케이스까지 5단계' },
+    { date: '2026.12.19', title: '도전 과제 ‘M5Stack 도전’ 추가', body: 'CoreS3 SE 프로젝트 3가지와 예상 동작 애니메이션' },
+    { date: '2026.12.19', title: 'ESP32-C3 SuperMini 배선도 추가', body: '0.96인치 OLED 연결 · 핀맵 · 주의 사항' },
+    { date: '2026.12.19', title: '부품창고에 참고 사진 표시', body: '공방 실사진과 제품 사진, 사진 출처' },
+    { date: '2026.12.19', title: '도전 과제 ‘첫번째 로봇’ 추가', body: '제작 가이드 · 실사진 3D 조립 예상도' },
     { date: '2026.12.13', title: '갤러리 · 하위 메뉴 (v1.3)', body: '작업 결과물 영상을 날짜별로 · 메뉴를 작업실/공방 일지로 묶음' },
     { date: '2026.12.13', title: '주요 인물 메뉴 추가 (v1.2)', body: '3D 프린팅 장인 Zoltas님 합류 · 케이스 출력 의뢰 연결' },
     { date: '2026.12.13', title: '부품창고 Notion 자동 동기화 (v1.1)', body: 'Notion "ESP32 부품창고" DB를 1시간마다 반영' },
