@@ -133,7 +133,7 @@ try {
               (!img || !detail || img.naturalWidth > 160 || img.offsetWidth > 160 || detail.offsetWidth > 160)) failures.push('축소 사진 ' + id);
           if ((photos.includes(id) || sources.has(id)) !== !!img ||
               (sources.has(id) && (img?.getAttribute('src') !== 'assets/parts/' + id + '.webp' ||
-                !credit?.textContent.includes(sources.get(id)) || credit.querySelector('a[rel~="noopener"]')?.href !== originals.get(id))) ||
+                !credit?.textContent.includes(sources.get(id)) || [...dialog.querySelectorAll('.photo-info a[rel~="noopener"], .actions a[rel~="noopener"]')].filter(a => a.href === originals.get(id)).length !== 1)) ||
               !dialog.open || dialog.scrollWidth > dialog.clientWidth || document.documentElement.scrollWidth > innerWidth ||
               (img ? !img.naturalWidth || !img.offsetWidth || !detail?.offsetWidth || img.src !== detail.src || new URL(img.src).origin !== location.origin :
                 !slot.textContent.includes('사진 미등록') || !dialog.textContent.includes('사진 미등록'))) failures.push(slot.dataset.itemId);
@@ -268,7 +268,9 @@ try {
   const dlg = await evaluate(`({ open: document.querySelector('#item-dialog').open, text: document.querySelector('#item-dialog').textContent, hash: location.hash })`);
   check('아이템 창 열림 (가격·도착 예정 표시·해시 반영)', dlg.open && dlg.text.includes('39,185원') && dlg.text.includes('12/18') && dlg.hash === '#inventory/item-amoled-s3', JSON.stringify(dlg));
   check('AMOLED 실물 사진과 원본·제조사 링크', await evaluate(`document.querySelector('#item-dialog img')?.naturalWidth > 0 &&
-    ['github.com','www.waveshare.com'].every(host => [...document.querySelectorAll('#item-dialog .photo-info a')].some(a => a.hostname === host))`));
+    [['github.com', '.photo-info'], ['www.waveshare.com', '.actions']].every(([host, area]) => [...document.querySelectorAll('#item-dialog ' + area + ' a')].some(a => a.hostname === host))`));
+  check('아이템 창: 처음 초점은 제목, 닫기는 마지막', await evaluate(`document.activeElement?.id === 'item-title' &&
+    document.querySelector('#item-dialog .actions').lastElementChild.matches('[data-close]')`));
   await shot('desktop-item-dialog');
   await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
   await sleep(100);
@@ -276,12 +278,32 @@ try {
   await evaluate(`document.querySelector('[data-item-id="devkitc"]').click()`);
   check('구매처 링크는 새 탭 + noopener', await evaluate(`(() => { const a = document.querySelector('#item-dialog a.ext'); return a.target === '_blank' && a.rel.includes('noopener') && a.href.startsWith('https://'); })()`));
 
+  // 갈 곳이 있는 부품은 모두 주 버튼이 하나 있고, 같은 주소가 두 번 나오지 않는다.
+  // 제품 링크가 없는 부품(사진 출처뿐)만 닫기 버튼 하나로 끝난다. CoreS3 SE 는 내장 데이터에 없어 M5Stack 시험에서 본다
+  const actions = await evaluate(`[...document.querySelectorAll('#inv-grid .slot')].map(slot => {
+    const dialog = document.querySelector('#item-dialog');
+    if (dialog.open) dialog.close();
+    slot.click();
+    const urls = [...dialog.querySelectorAll('a.ext')].map(a => a.href), gold = [...dialog.querySelectorAll('.actions .btn-gold')];
+    return { id: slot.dataset.itemId, gold: gold.length, first: dialog.querySelector('.actions').firstElementChild === gold[0],
+      host: gold[0]?.hostname, dup: new Set(urls).size !== urls.length, info: dialog.querySelector('.photo-info').textContent };
+  })`);
+  const noProduct = ['beamsplitter', 'oled-i2c-2'];
+  const wrong = actions.filter(a => a.dup || (noProduct.includes(a.id) ? a.gold : a.gold !== 1 || !a.first));
+  check('상세 창: 링크가 있는 부품마다 주 버튼 하나, 주소 중복 없음', actions.length === 11 && !wrong.length, JSON.stringify(wrong));
+  const action = id => actions.find(a => a.id === id);
+  check('상세 창: 제품 링크가 버튼으로 올라가도 사진 출처 유지', action('oled-spi').host === 'kuongshun.com' && action('oled-spi').info.includes('NelisW') &&
+    action('amoled-s3').host === 'www.waveshare.com' && action('amoled-s3').info.includes('melastmohican') &&
+    action('wroom-case').host === 'makerworld.com' && action('wroom-case').info.includes('Gagarin'), JSON.stringify(actions));
+
   // 주요 인물
   await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
   await evaluate(`document.querySelector('[data-item-id="bobo-case"]').click()`);
   await sleep(200);
   check('내장 BOBO 3.0 상세에서 MakerWorld 원본과 장착 사진 링크가 각각 하나씩 표시', await evaluate(boboLinks));
   check('케이스 상세 창에 제작자 Zoltas님 연결', await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]')?.textContent.includes('Zoltas님')`) === true);
+  check('BOBO 상세의 주 버튼은 장착 사진 하나', await evaluate(`(() => { const b = [...document.querySelectorAll('#item-dialog .actions .btn-gold')];
+    return b.length === 1 && b[0].href === ${JSON.stringify(BOBO_GALLERY)}; })()`));
   await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]').click()`);
   await sleep(400);
   check('제작자 링크로 인물 소개로 이동', await evaluate(`location.hash === '#people/zoltas' && !document.querySelector('#item-dialog')?.open && document.activeElement?.id === 'person-zoltas'`) === true);
@@ -325,6 +347,22 @@ try {
         document.querySelector('#item-dialog .specs')?.textContent.includes('OLED 장착 확인')`));
     await stop();
   }
+  // 받은 부품에는 Notion 에 남은 도착일을 숨기고, 기다리는 부품에는 계속 보여 준다
+  const stopEta = await serve({ syncedAt: new Date().toISOString(), parts: [
+    { ...base, id: 'got', name: '받은 부품', status: 'owned', eta: '12/18' },
+    { ...base, id: 'waiting', name: '기다리는 부품', status: 'shipping', eta: '12/28' }] });
+  await go('#inventory', true);
+  const eta = await evaluate(`(() => {
+    const read = id => { const slot = document.querySelector('[data-item-id="' + id + '"]'); slot.click();
+      const dialog = document.querySelector('#item-dialog'), text = dialog.querySelector('.specs').textContent; dialog.close();
+      return { meta: slot.querySelector('.slot-meta').textContent, specs: text, quiet: slot.classList.contains('is-owned'), shadow: getComputedStyle(slot).boxShadow }; };
+    return { got: read('got'), waiting: read('waiting') };
+  })()`);
+  check('보유 부품은 지난 도착일을 숨김 (목록·상세)', !eta.got.meta.includes('12/18') && !eta.got.specs.includes('도착 예정'), JSON.stringify(eta.got));
+  check('배송 대기 부품은 도착일 유지 (목록·상세)', eta.waiting.meta.includes('배송 대기 · 12/28') && eta.waiting.specs.includes('12/28'), JSON.stringify(eta.waiting));
+  check('보유 테두리만 조용하게, 배송 대기는 상태 색 유지', eta.got.quiet && !eta.waiting.quiet &&
+    !eta.got.shadow.includes('rgb(116, 245, 206)') && eta.waiting.shadow.includes('rgb(255, 207, 113)'));
+  await stopEta();
   let stop = await serve({ syncedAt: new Date().toISOString(), parts: [base, { ...base, id: 'x" onmouseover="alert(1)', name: '주입' }] });
   await go('#inventory', true);
   check('악성 id 가 있으면 동기화 데이터 전체를 버리고 내장 데이터 사용', await evaluate(`document.querySelectorAll('#inv-grid .slot').length === 11 && !document.querySelector('[onmouseover]') && document.querySelector('#footer-meta').textContent.includes('내장 데이터')`) === true);
@@ -643,6 +681,10 @@ try {
   await sleep(300);
   check('M5Stack 부품창고 상세 바로가기 → 다이얼로그 열림 및 해시 유지',
     await evaluate(`location.hash === '#inventory/item-m5-cores3-se' && document.querySelector('#item-dialog')?.open && document.querySelector('#item-title')?.textContent === 'M5Stack CoreS3 SE'`));
+  check('CoreS3 SE 상세: 제품 보기가 주 버튼, 사진 출처 유지, 주소 중복 없음', await evaluate(`(() => {
+    const d = document.querySelector('#item-dialog'), gold = [...d.querySelectorAll('.actions .btn-gold')], urls = [...d.querySelectorAll('a.ext')].map(a => a.href);
+    return gold.length === 1 && gold[0].hostname === 'shop.m5stack.com' && new Set(urls).size === urls.length && d.querySelector('.photo-info').textContent.includes('navarrerock');
+  })()`));
   // 모달이 열린 상태에서 새로고침해도 동일 부품 모달이 다시 열리고 해시 유지
   await send('Page.reload', { ignoreCache: true });
   await sleep(900);
@@ -740,6 +782,13 @@ try {
   await go('#gallery', true);
   check('모바일 갤러리 가로 넘침 없음', await evaluate(`document.documentElement.scrollWidth - window.innerWidth`) <= 0);
   await shot('mobile-gallery');
+  const linkHeights = selector => evaluate(`[...document.querySelectorAll('${selector}')].filter(a => a.getClientRects().length).map(a => Math.round(a.getBoundingClientRect().height))`);
+  const galleryLinks = await linkHeights('.shot-info .more');
+  check('모바일 갤러리 글자 링크 높이 40px 이상', galleryLinks.length > 0 && galleryLinks.every(h => h >= 40), galleryLinks.join(','));
+  await go('#quests');
+  const questLinks = await linkHeights('.quest .more, .quest summary');
+  check('모바일 퀘스트 글자 링크 높이 40px 이상', questLinks.length > 0 && questLinks.every(h => h >= 40), questLinks.join(','));
+  await go('#gallery');
   await evaluate(`document.querySelector('[aria-controls="sub-workshop"]').click()`);
   await sleep(150);
   check('모바일 하위 메뉴가 화면 안에 펼쳐짐', await evaluate(`(() => { const r = document.querySelector('#sub-workshop').getBoundingClientRect(); return r.width > 300 && r.left >= 0 && r.right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth; })()`) === true);
@@ -768,6 +817,40 @@ try {
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
   await go('#robot/supermini');
   const c3MobileFocus = await evaluate(`document.activeElement.id === 'robot-supermini' && document.documentElement.scrollWidth <= innerWidth`);
+  const c3Small = await evaluate(`(() => {
+    const root = document.querySelector('#robot-supermini'), top = s => root.querySelector(s).getBoundingClientRect().top;
+    const sizes = [...root.querySelectorAll('.c3-stage [data-c3-wires="def"] text, .c3-stage text[font-size="9"], .c3-stage text[font-size="10"]')]
+      .map(t => parseFloat(getComputedStyle(t).fontSize) * t.ownerSVGElement.getBoundingClientRect().width / t.ownerSVGElement.viewBox.baseVal.width);
+    return { tableFirst: top('.c3-table') < top('.c3-stage'), count: sizes.length, min: Math.min(...sizes) };
+  })()`);
+  check('모바일 C3 배선도: 배선표 먼저 · 핀 글씨 11px 이상', c3Small.tableFirst && c3Small.count > 0 && c3Small.min >= 11, JSON.stringify(c3Small));
+  // 화면 순서, Tab 순서, 문서(읽기) 순서가 같은지 실제 Tab 키로 확인한다
+  const c3Order = async () => {
+    await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="alt"]').focus()`);
+    const stops = [];
+    for (let i = 0; i < 12; i++) {
+      await key('Tab', 'Tab', 9);
+      const stop = await evaluate(`(() => { const e = document.activeElement, panel = document.querySelector('#c3-diagram-panel');
+        return panel.contains(e) ? { at: e.closest('.c3-stage') ? 'stage' : e.closest('.c3-table-wrap') ? 'table' : 'etc', y: Math.round(e.getBoundingClientRect().top + scrollY) } : null; })()`);
+      if (!stop) break;
+      stops.push(stop);
+    }
+    return evaluate(`(() => { const q = s => document.querySelector('#robot-supermini ' + s), t = q('.c3-table'), d = q('.c3-stage');
+      return { dom: t.compareDocumentPosition(d) & 4 ? 'table' : 'stage', seen: t.getBoundingClientRect().top < d.getBoundingClientRect().top ? 'table' : 'stage' }; })()`)
+      .then(r => ({ ...r, stops: stops.map(s => s.at), down: stops.every((s, i) => !i || s.y >= stops[i - 1].y) }));
+  };
+  for (const [width, first] of [[320, 'table'], [390, 'table'], [680, 'table'], [681, 'stage'], [1280, 'stage']]) {
+    // 새로고침 없이 폭만 바꿔 화면 회전·창 크기 조절까지 함께 확인한다
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 600 });
+    await sleep(200);
+    const o = await c3Order();
+    check(`[${width}] C3 배선도 화면·Tab·읽기 순서 일치 (${first === 'table' ? '배선표' : '그림'} 먼저)`, o.dom === first && o.seen === first && o.down &&
+      o.stops.filter(s => s === 'table').length >= 4 && (!o.stops.includes('stage') || o.stops[0] === first), JSON.stringify(o));
+  }
+  await evaluate(`document.querySelector('#robot-supermini tr[data-wire="sda"]').focus()`);
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: true });
+  await sleep(200);
+  check('C3 배선표가 자리를 옮겨도 초점 유지', await evaluate(`document.activeElement?.dataset.wire === 'sda'`));
   const c3CodeScroll = await evaluate(`(() => {
     const pre = document.querySelector('#robot-supermini-code pre');
     pre.scrollLeft = 40;

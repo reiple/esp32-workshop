@@ -4,7 +4,7 @@ window.m5stackChallenge = function (esc, ext, T) {
   const statusInfo = part && T.status[part.status];
 
   let statusColor = 'gold';
-  let statusText = '배송 대기 · 12/24 도착 예정';
+  let statusText = '부품창고에서 상태 확인';
   let statusNote = 'Notion 부품창고 동기화 시 수령 상태가 자동으로 반영됩니다.';
   let invHref = '#inventory';
   let invLabel = '부품창고 보기 →';
@@ -62,7 +62,7 @@ window.m5stackChallenge = function (esc, ext, T) {
     {
       id: 'voice',
       num: 'IDEA 01',
-      badge: '⭐ 추천',
+      badge: '★ 추천',
       badgeColor: 'gold',
       title: 'AI 음성 비서 로봇',
       subtitle: '데스크톱 보이스 컴패니언',
@@ -95,7 +95,7 @@ window.m5stackChallenge = function (esc, ext, T) {
       loopStages: ['25:00 원형 카운트다운', '완료 알람 · 음표 펄스', '2×2 레트로 터치 패드', '박수 감지 토글'],
       fun: '2인치 터치 UI로 집중/휴식 타이머와 효과음 패드를 조작하고, 듀얼 마이크로 박수 소리 감지(타이머 시작/정지)나 책상 소음계까지 결합합니다.',
       pointLabel: '장점',
-      point: '외부 서버·API 키 없이 CoreS3 SE 단독 구동이 가능합니다. 보드 수령 직후 빠르게 첫 결과물을 만들며 M5Unified 기초(터치·스피커·마이크·AXP2101)를 익히기에 가장 좋습니다.',
+      point: '외부 서버·API 키 없이 CoreS3 SE 단독 구동이 가능합니다. 보드만 있으면 빠르게 첫 결과물을 만들며 M5Unified 기초(터치·스피커·마이크·AXP2101)를 익히기에 가장 좋습니다.',
       steps: [
         '320×240 터치 타일 UI 제작',
         '16MB Flash / microSD 효과음·알람음 재생',
@@ -219,7 +219,7 @@ window.m5stackChallenge = function (esc, ext, T) {
   <section class="panel m5-refs">
     <p class="eyebrow">NEXT STEP &amp; DOCS</p>
     <h2>어디서부터 시작할까요?</h2>
-    <p>보드 수령 직후에는 외부 연동이 필요 없는 <a href="#m5stack/pomodoro">아이디어 02 (포모도로 &amp; 사운드보드)</a>로 <code>M5Unified</code> 터치·스피커·마이크 기초를 확인한 뒤, ⭐ 추천 프로젝트인 <a href="#m5stack/voice">아이디어 01 (AI 음성 비서 로봇)</a>이나 <a href="#m5stack/briefing">아이디어 03 (공방 음성 브리핑 단말)</a>로 확장하는 흐름을 권장합니다.</p>
+    <p>처음에는 외부 연동이 필요 없는 <a href="#m5stack/pomodoro">아이디어 02 (포모도로 &amp; 사운드보드)</a>로 <code>M5Unified</code> 터치·스피커·마이크 기초를 확인한 뒤, ★ 추천 프로젝트인 <a href="#m5stack/voice">아이디어 01 (AI 음성 비서 로봇)</a>이나 <a href="#m5stack/briefing">아이디어 03 (공방 음성 브리핑 단말)</a>로 확장하는 흐름을 권장합니다.</p>
     <ul class="linklist">
       <li>${ext('https://docs.m5stack.com/en/core/M5CoreS3%20SE', 'M5Stack CoreS3 SE 공식 문서')}</li>
       <li>${ext('https://github.com/m5stack/M5Unified', 'M5Unified 공식 라이브러리 (GitHub)')}</li>

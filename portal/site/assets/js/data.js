@@ -51,10 +51,10 @@ window.TOY = {
       steps: ['OLED에 흰색 테스트 문구 표시', '큐브와 OLED의 위치를 바꿔 가며 반사상 확인', '글자 좌우 방향과 밝기 조정'],
       guide: 'mirror' },
     { id: 'robot', name: 'OLED 표정 로봇', tag: 'MAIN', summary: 'OLED에 눈을 그리고, 터치하면 표정이 바뀌는 작은 로봇.',
-      steps: ['I2C 주소 검색 후 눈 모양 출력', 'GPIO4 터치에 표정 변경 연결', '케이스 수령 후 조립'],
+      steps: ['I2C 주소 검색 후 눈 모양 출력', 'GPIO4 터치에 표정 변경 연결', '케이스에 넣어 조립'],
       guide: 'touch' },
     { id: 'amoled', name: 'AMOLED 대시보드', tag: 'SIDE', summary: 'ESP32-S3 AMOLED 터치 보드로 정보 화면을 만든다.',
-      steps: ['보드 수령 후 모델명 확인', '제조사 화면 예제 실행', '터치로 정보 화면 전환'],
+      steps: ['보드 모델명 확인', '제조사 화면 예제 실행', '터치로 정보 화면 전환'],
       guide: null }
   ],
 
@@ -80,13 +80,13 @@ window.TOY = {
     { id: 'c1', name: '시작의 마을', desc: '보드와 화면, 센서를 손에 넣고 개발 환경을 준비한다.', unlock: { parts: ['devkitc', 'oled-i2c', 'ttp223', 'breadboard'] } },
     { id: 'c2', name: '빛의 동굴', desc: '빔 스플리터 큐브로 투명 디스플레이를 완성한다.', unlock: { quest: 'cube' } },
     { id: 'c3', name: '표정의 숲', desc: '터치에 반응하는 OLED 표정 로봇을 만든다.', unlock: { quest: 'robot' } },
-    { id: 'c4', name: '배송의 항구', desc: '12/18 도착 예정인 SPI OLED와 AMOLED 보드를 받는다.', unlock: { parts: ['oled-spi', 'oled-i2c-2', 'amoled-s3'] } },
+    { id: 'c4', name: '배송의 항구', desc: '주문한 SPI OLED와 AMOLED 보드를 받는다.', unlock: { parts: ['oled-spi', 'oled-i2c-2', 'amoled-s3'] } },
     { id: 'c5', name: '수정 탑', desc: 'AMOLED 터치 대시보드를 완성한다.', unlock: { quest: 'amoled' } }
   ],
 
   wiring: [
     { id: 'i2c', name: 'OLED 4핀 · I2C', color: 'mint', links: [['VCC', '3V3'], ['GND', 'GND'], ['SCL', 'GPIO22'], ['SDA', 'GPIO21']] },
-    { id: 'spi', name: 'OLED 7핀 · SPI', color: 'violet', links: [['D0 (CLK)', 'GPIO18'], ['D1 (MOSI)', 'GPIO23'], ['RES', 'GPIO17'], ['DC', 'GPIO16'], ['CS', 'GPIO5']], note: '전원 핀(VCC/GND) 규격은 수령 후 모듈 인쇄를 확인' },
+    { id: 'spi', name: 'OLED 7핀 · SPI', color: 'violet', links: [['D0 (CLK)', 'GPIO18'], ['D1 (MOSI)', 'GPIO23'], ['RES', 'GPIO17'], ['DC', 'GPIO16'], ['CS', 'GPIO5']], note: '전원 핀(VCC/GND) 규격은 모듈 인쇄를 확인' },
     { id: 'touch', name: 'TTP223 · 터치', color: 'gold', links: [['VCC', '3V3'], ['GND', 'GND'], ['I/O', 'GPIO4']] }
   ],
 
