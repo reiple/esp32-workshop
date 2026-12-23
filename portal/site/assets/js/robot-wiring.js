@@ -347,6 +347,7 @@ void setup() {
       <div class="c3-box">
         <h3>뒷면 핀맵 → 앞면 브레드보드 변환 도식</h3>
         <p class="c3-subcopy">구매처 핀맵(<code>HW-466AB</code> 글씨 면)은 <strong>보드 뒷면</strong> 기준입니다. 칩이 위를 보도록 뒤집은 뒤 USB-C를 오른쪽으로 90° 돌리면 실제 장착 방향과 일치합니다.</p>
+        <p class="c3-scroll-hint" aria-hidden="true">← 도식도 좌우로 밀어 순서대로 확인하세요 →</p>
         <div class="c3-flip-scroll">
           <svg class="c3-flip-svg" viewBox="0 0 740 154" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="구매처 뒷면 핀맵을 앞면 브레드보드 장착 방향으로 변환하는 3단계 도식">
             <!-- Step 1: Back View -->

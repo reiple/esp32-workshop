@@ -36,7 +36,7 @@ small { font-size: 13px; color: var(--dim); }
 code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: var(--ink); color: var(--gold); padding: 1px 6px; }
 canvas.sprite { image-rendering: pixelated; image-rendering: crisp-edges; display: block; flex-shrink: 0; }
 :focus-visible { outline: 3px dashed var(--gold); outline-offset: 5px; }
-h1:focus, main:focus { outline: none; }
+h1:focus, main:focus, #item-title:focus { outline: none; }
 .skip { position: absolute; left: -999px; top: 8px; z-index: 99; background: var(--gold); color: var(--ink); padding: 8px 14px; font-weight: 700; }
 .skip:focus { left: 8px; }
 .block { display: block; }
@@ -59,11 +59,11 @@ h1:focus, main:focus { outline: none; }
 #nav .sub[hidden] { display: none; }
 #nav .sub a { padding: 10px 12px; }
 #nav .sub a[aria-current="page"] { background: var(--ink); color: var(--gold); box-shadow: inset 4px 0 0 var(--gold); }
-.tile-group { margin: 22px 0 10px; font-size: 15px; color: var(--muted); }
+.tile-group { margin: 22px 4px 10px; font-size: 15px; color: var(--muted); }
 .section-head + .tile-group { margin-top: 4px; }
 
 main { width: min(1180px, 94%); margin: 0 auto; padding: 32px 0 48px; flex: 1; }
-.foot { width: min(1180px, 94%); margin: 0 auto; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 18px 0 30px; border-top: 2px solid var(--line); font: 13px var(--pixel); color: var(--dim); }
+.foot { width: min(1180px, 94%); margin: 0 auto; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 18px 4px 30px; border-top: 2px solid var(--line); font: 13px var(--pixel); color: var(--dim); }
 
 /* ---------- 도트 패널 ---------- */
 .panel {
@@ -164,7 +164,7 @@ summary { cursor: pointer; font-family: var(--pixel); color: var(--mint); font-s
 .chip small { color: inherit; opacity: .7; }
 .chip[aria-pressed="true"] { background: var(--gold); color: #2b1c36; }
 .count { margin: 16px 4px 6px; font: 13px var(--pixel); color: var(--dim); }
-.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; padding: 6px 4px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; padding: 6px 0; }
 .slot {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 12px 16px; margin: 4px;
   border: 0; cursor: pointer; color: var(--text); text-align: center; font: inherit;
@@ -172,6 +172,8 @@ summary { cursor: pointer; font-family: var(--pixel); color: var(--mint); font-s
   box-shadow: var(--px-border), inset 0 0 0 3px var(--c), var(--px-drop);
   transition: transform .08s steps(2);
 }
+/* 보유가 대부분이라 테두리는 조용하게 두고, 기다리는 부품(배송·출력)만 색으로 드러낸다 */
+.slot.is-owned { box-shadow: var(--px-border), inset 0 0 0 3px var(--line), var(--px-drop); }
 .part-photo { display: grid; justify-items: center; gap: 6px; width: 100%; }
 .photo-frame {
   display: grid; place-items: center; position: relative; overflow: hidden;
@@ -205,7 +207,9 @@ dialog::backdrop { background: rgba(5, 6, 16, .72); }
 .specs dt { font-family: var(--pixel); color: var(--dim); font-size: 13px; }
 .specs dd { margin: 0; }
 .ext { font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
-dialog .ext { padding: 11px 6px; }
+dialog .ext:not(.btn) { padding: 11px 6px; }
+dialog .photo-info a:focus-visible { outline-offset: 0; }
+.item-group { margin-top: 16px; }
 
 /* ---------- 배선도 ---------- */
 .pinmap { display: grid; grid-template-columns: 1fr minmax(150px, 210px) 1fr; gap: 10px; align-items: stretch; padding: 22px 14px; }
@@ -583,7 +587,7 @@ main[data-page="robot"] { max-width: 920px; }
 
 /* ---------- 갤러리 ---------- */
 .gallery-day { margin-top: 28px; }
-.day-head { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 20px; }
+.day-head { display: flex; align-items: baseline; gap: 12px; margin: 0 4px 12px; font-size: 20px; }
 .day-head .date { color: var(--gold); }
 .day-head small { font: 13px var(--pixel); color: var(--dim); }
 .shot { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; padding: 20px; margin-bottom: 18px; scroll-margin-top: 90px; }
@@ -592,7 +596,7 @@ main[data-page="robot"] { max-width: 920px; }
 .screen video { display: block; width: 100%; max-height: 72vh; background: #000; object-fit: contain; }
 .screen img { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; }
 .shot-info h3 { margin: 6px 0 10px; font-size: 22px; }
-.shot-info p { color: var(--muted); }
+.shot-info p:not(.eyebrow) { color: var(--muted); }
 .empty { margin-top: 24px; padding: 28px; text-align: center; }
 @media (max-width: 860px) {
   .shot, .shot.tall { grid-template-columns: 1fr; }
@@ -729,4 +733,24 @@ main[data-page="robot"] { max-width: 920px; }
   .m5-gif-state { font-size: 11px; }
   .m5-gif-toggle { font-size: 11px; padding: 6px 10px; }
   .m5-stage { font-size: 11px; }
+}
+
+/* ---------- 손가락으로 누르는 글자 링크 (모바일 폭 또는 터치 기기) ----------
+   문장 속 링크와 출처 표기는 줄 간격을 지키려고 그대로 둔다 */
+@media (max-width: 740px), (pointer: coarse) {
+  .more, .toc a, .linklist .ext, .photo-info a { display: inline-flex; align-items: center; min-height: 40px; }
+  .more.block { display: flex; }
+  .more.block:not(.line), .shot-info .more { margin-top: 8px; }
+  summary { padding: 8px 0; }
+  .item-group { margin-top: 8px; }  /* 링크 높이가 이미 묶음을 벌려 준다 */
+  .foot a { display: inline-block; padding: 12px 0; }
+}
+
+/* ---------- C3 배선도: 작은 화면에서는 배선표를 그림보다 먼저, 핀 글씨는 11px 이상 ---------- */
+@media (max-width: 680px) {
+  #c3-diagram-panel { display: flex; flex-direction: column; }
+  #c3-diagram-panel > .c3-scroll-hint, #c3-diagram-panel > .c3-stage, #c3-diagram-panel > .c3-pin-strip { order: 1; }
+  #c3-diagram-panel > .c3-box { margin: 0 0 16px; }
+  .c3-stage svg { min-width: 1060px; }
+  .c3-flip-svg { min-width: 1020px; }
 }

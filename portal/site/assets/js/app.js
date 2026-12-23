@@ -6,7 +6,7 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const won = n => n.toLocaleString('ko-KR') + '원';
-  const ext = (url, label) => `<a class="ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span></a>`;
+  const ext = (url, label, cls = '') => `<a class="ext${cls && ' ' + cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span></a>`;
 
   const MENUS = [
     { id: 'robot', name: '첫번째 로봇', en: 'CHALLENGE 01', desc: '터치로 표정을 바꾸는 탁상 로봇' },
@@ -58,6 +58,8 @@
   const totalSteps = T.quests.reduce((n, q) => n + q.steps.length, 0);
   const doneSteps = () => T.quests.reduce((n, q) => n + questDone(q), 0);
   const partById = id => T.parts.find(p => p.id === id);
+  /* 도착 예정일은 아직 받지 않은 부품에만 보여 준다. 받은 뒤에도 Notion 에는 날짜가 남아 있다 */
+  const etaOf = p => p.status === 'owned' ? '' : p.eta || '';
   const partsOf = q => T.parts.filter(p => p.quests.includes(q.id));
 
   function nextQuest() {
@@ -264,11 +266,11 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     if (!grid) return;
     $('#inv-count').textContent = `${list.length}개 항목 / 전체 ${T.parts.length}개`;
     grid.innerHTML = list.length ? list.map(p => `
-<button type="button" class="slot c-${T.status[p.status].color}" data-item-id="${esc(p.id)}" aria-haspopup="dialog">
+<button type="button" class="slot c-${T.status[p.status].color}${p.status === 'owned' ? ' is-owned' : ''}" data-item-id="${esc(p.id)}" aria-haspopup="dialog">
   <span class="rank c-${T.status[p.status].color}" aria-hidden="true">${T.status[p.status].rank}</span>
   ${partPhoto(p)}
   <span class="slot-name">${esc(p.name)}</span>
-  <span class="slot-meta">${esc(T.categories[p.category])} · ${esc(T.status[p.status].label)}${p.eta ? ' · ' + esc(p.eta) : ''}</span>
+  <span class="slot-meta">${esc(T.categories[p.category])} · ${esc(T.status[p.status].label)}${etaOf(p) ? ' · ' + esc(etaOf(p)) : ''}</span>
 </button>`).join('') : '<p class="empty panel">조건에 맞는 부품이 없습니다. 검색어나 필터를 바꿔 보세요.</p>';
     $$('.chip', document).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.status === inv.status)));
     hydrate(grid);
@@ -284,22 +286,26 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     const s = T.status[p.status];
     const rows = [
       ['분류', T.categories[p.category]], ['규격', p.spec], ['메모', p.note],
-      ['도착 예정', p.eta], ['가격', p.price ? won(p.price) : ''], ['구매처', p.source]
+      ['도착 예정', etaOf(p)], ['가격', p.price ? won(p.price) : ''], ['구매처', p.source]
     ].filter(r => r[1]);
     const qs = T.quests.filter(q => p.quests.includes(q.id));
+    // 바로 갈 곳이 먼저, 닫기는 마지막. 첫 번째 링크만 금색 주 버튼으로 강조한다
+    const links = [
+      photo?.gallery && [photo.gallery, '장착 사진 · 갤러리'],
+      p.url && p.url !== photo?.page && p.url !== photo?.gallery && [p.url, p.urlLabel || p.source + '에서 보기']
+    ].filter(Boolean).map(([url, label], i) => ext(url, label, i ? 'btn' : 'btn btn-gold'));
     dlg.innerHTML = `
 <div class="dialog-body">
   <div class="item-head">
-    <div><span class="badge c-${s.color}">RANK ${s.rank} · ${esc(s.label)}</span><h2 id="item-title">${esc(p.name)}</h2></div>
+    <div><span class="badge c-${s.color}">RANK ${s.rank} · ${esc(s.label)}</span><h2 id="item-title" tabindex="-1">${esc(p.name)}</h2></div>
   </div>
   ${partPhoto(p, true)}
   <dl class="specs">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-  ${crafter(p) ? `<p class="eyebrow">제작</p><p><a class="more" href="#people/${esc(crafter(p).id)}">${esc(crafter(p).name)} · ${esc(crafter(p).title)}</a>${p.status === 'printing' ? ' 께 출력 의뢰 중' : ''}</p>` : ''}
-  <p class="eyebrow">사용하는 퀘스트</p>
-  <p>${qs.length ? qs.map(q => `<a class="more" href="#quests/${q.id}">${esc(q.name)}</a>`).join(' · ') : '아직 배정된 퀘스트가 없습니다.'}</p>
+  ${crafter(p) ? `<div class="item-group"><p class="eyebrow">제작</p><p><a class="more" href="#people/${esc(crafter(p).id)}">${esc(crafter(p).name)} · ${esc(crafter(p).title)}</a>${p.status === 'printing' ? ' 께 출력 의뢰 중' : ''}</p></div>` : ''}
+  <div class="item-group"><p class="eyebrow">사용하는 퀘스트</p>
+  <p>${qs.length ? qs.map(q => `<a class="more" href="#quests/${q.id}">${esc(q.name)}</a>`).join(' · ') : '아직 배정된 퀘스트가 없습니다.'}</p></div>
   <div class="actions">
-    ${photo?.gallery ? ext(photo.gallery, '장착 사진 · 갤러리') : ''}
-    ${p.url && p.url !== photo?.page && p.url !== photo?.gallery ? ext(p.url, p.urlLabel || p.source + '에서 보기') : ''}
+    ${links.join('\n    ')}
     <button type="button" class="btn" data-close>닫기</button>
   </div>
 </div>`;
@@ -308,6 +314,8 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     const itemHash = '#inventory/item-' + p.id;
     if (location.hash !== itemHash) history.replaceState(null, '', itemHash);
     if (!dlg.open) dlg.showModal();
+    // 기본값은 첫 링크에 초점이 가서 점선 테두리가 설명 글을 덮는다. 제목부터 읽히게 한다
+    $('#item-title', dlg).focus({ preventScroll: true });
   }
 
   /* ---------- 주요 인물 ---------- */

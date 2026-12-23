@@ -269,6 +269,8 @@ try {
   check('아이템 창 열림 (가격·도착 예정 표시·해시 반영)', dlg.open && dlg.text.includes('39,185원') && dlg.text.includes('12/18') && dlg.hash === '#inventory/item-amoled-s3', JSON.stringify(dlg));
   check('AMOLED 실물 사진과 원본·제조사 링크', await evaluate(`document.querySelector('#item-dialog img')?.naturalWidth > 0 &&
     ['github.com','www.waveshare.com'].every(host => [...document.querySelectorAll('#item-dialog .photo-info a')].some(a => a.hostname === host))`));
+  check('아이템 창: 처음 초점은 제목, 닫기는 마지막', await evaluate(`document.activeElement?.id === 'item-title' &&
+    document.querySelector('#item-dialog .actions').lastElementChild.matches('[data-close]')`));
   await shot('desktop-item-dialog');
   await evaluate(`document.querySelector('#item-dialog [data-close]').click()`);
   await sleep(100);
@@ -282,6 +284,8 @@ try {
   await sleep(200);
   check('내장 BOBO 3.0 상세에서 MakerWorld 원본과 장착 사진 링크가 각각 하나씩 표시', await evaluate(boboLinks));
   check('케이스 상세 창에 제작자 Zoltas님 연결', await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]')?.textContent.includes('Zoltas님')`) === true);
+  check('BOBO 상세의 주 버튼은 장착 사진 하나', await evaluate(`(() => { const b = [...document.querySelectorAll('#item-dialog .actions .btn-gold')];
+    return b.length === 1 && b[0].href === ${JSON.stringify(BOBO_GALLERY)}; })()`));
   await evaluate(`document.querySelector('#item-dialog a[href="#people/zoltas"]').click()`);
   await sleep(400);
   check('제작자 링크로 인물 소개로 이동', await evaluate(`location.hash === '#people/zoltas' && !document.querySelector('#item-dialog')?.open && document.activeElement?.id === 'person-zoltas'`) === true);
@@ -325,6 +329,22 @@ try {
         document.querySelector('#item-dialog .specs')?.textContent.includes('OLED 장착 확인')`));
     await stop();
   }
+  // 받은 부품에는 Notion 에 남은 도착일을 숨기고, 기다리는 부품에는 계속 보여 준다
+  const stopEta = await serve({ syncedAt: new Date().toISOString(), parts: [
+    { ...base, id: 'got', name: '받은 부품', status: 'owned', eta: '12/18' },
+    { ...base, id: 'waiting', name: '기다리는 부품', status: 'shipping', eta: '12/28' }] });
+  await go('#inventory', true);
+  const eta = await evaluate(`(() => {
+    const read = id => { const slot = document.querySelector('[data-item-id="' + id + '"]'); slot.click();
+      const dialog = document.querySelector('#item-dialog'), text = dialog.querySelector('.specs').textContent; dialog.close();
+      return { meta: slot.querySelector('.slot-meta').textContent, specs: text, quiet: slot.classList.contains('is-owned'), shadow: getComputedStyle(slot).boxShadow }; };
+    return { got: read('got'), waiting: read('waiting') };
+  })()`);
+  check('보유 부품은 지난 도착일을 숨김 (목록·상세)', !eta.got.meta.includes('12/18') && !eta.got.specs.includes('도착 예정'), JSON.stringify(eta.got));
+  check('배송 대기 부품은 도착일 유지 (목록·상세)', eta.waiting.meta.includes('배송 대기 · 12/28') && eta.waiting.specs.includes('12/28'), JSON.stringify(eta.waiting));
+  check('보유 테두리만 조용하게, 배송 대기는 상태 색 유지', eta.got.quiet && !eta.waiting.quiet &&
+    !eta.got.shadow.includes('rgb(116, 245, 206)') && eta.waiting.shadow.includes('rgb(255, 207, 113)'));
+  await stopEta();
   let stop = await serve({ syncedAt: new Date().toISOString(), parts: [base, { ...base, id: 'x" onmouseover="alert(1)', name: '주입' }] });
   await go('#inventory', true);
   check('악성 id 가 있으면 동기화 데이터 전체를 버리고 내장 데이터 사용', await evaluate(`document.querySelectorAll('#inv-grid .slot').length === 11 && !document.querySelector('[onmouseover]') && document.querySelector('#footer-meta').textContent.includes('내장 데이터')`) === true);
@@ -740,6 +760,13 @@ try {
   await go('#gallery', true);
   check('모바일 갤러리 가로 넘침 없음', await evaluate(`document.documentElement.scrollWidth - window.innerWidth`) <= 0);
   await shot('mobile-gallery');
+  const linkHeights = selector => evaluate(`[...document.querySelectorAll('${selector}')].filter(a => a.getClientRects().length).map(a => Math.round(a.getBoundingClientRect().height))`);
+  const galleryLinks = await linkHeights('.shot-info .more');
+  check('모바일 갤러리 글자 링크 높이 40px 이상', galleryLinks.length > 0 && galleryLinks.every(h => h >= 40), galleryLinks.join(','));
+  await go('#quests');
+  const questLinks = await linkHeights('.quest .more, .quest summary');
+  check('모바일 퀘스트 글자 링크 높이 40px 이상', questLinks.length > 0 && questLinks.every(h => h >= 40), questLinks.join(','));
+  await go('#gallery');
   await evaluate(`document.querySelector('[aria-controls="sub-workshop"]').click()`);
   await sleep(150);
   check('모바일 하위 메뉴가 화면 안에 펼쳐짐', await evaluate(`(() => { const r = document.querySelector('#sub-workshop').getBoundingClientRect(); return r.width > 300 && r.left >= 0 && r.right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth; })()`) === true);
@@ -768,6 +795,13 @@ try {
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
   await go('#robot/supermini');
   const c3MobileFocus = await evaluate(`document.activeElement.id === 'robot-supermini' && document.documentElement.scrollWidth <= innerWidth`);
+  const c3Small = await evaluate(`(() => {
+    const root = document.querySelector('#robot-supermini'), top = s => root.querySelector(s).getBoundingClientRect().top;
+    const sizes = [...root.querySelectorAll('.c3-stage [data-c3-wires="def"] text, .c3-stage text[font-size="9"], .c3-stage text[font-size="10"]')]
+      .map(t => parseFloat(getComputedStyle(t).fontSize) * t.ownerSVGElement.getBoundingClientRect().width / t.ownerSVGElement.viewBox.baseVal.width);
+    return { tableFirst: top('.c3-table') < top('.c3-stage'), count: sizes.length, min: Math.min(...sizes) };
+  })()`);
+  check('모바일 C3 배선도: 배선표 먼저 · 핀 글씨 11px 이상', c3Small.tableFirst && c3Small.count > 0 && c3Small.min >= 11, JSON.stringify(c3Small));
   const c3CodeScroll = await evaluate(`(() => {
     const pre = document.querySelector('#robot-supermini-code pre');
     pre.scrollLeft = 40;
