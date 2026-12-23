@@ -402,10 +402,10 @@ void setup() {
       return r.top >= sticky + 8 && r.bottom <= window.innerHeight - 8;
     };
     // 읽던 행만 따라간다. 초점을 남겨 둔 채 직접 다른 곳으로 스크롤했으면 화면을 되돌리지 않는다
+    // 떠났는지는 입력이 있었는지가 아니라, 사용자가 스크롤한 결과 행이 화면에서 벗어났는지로 정한다.
     // 스크롤 이벤트만으로는 누가 움직였는지 알 수 없다. 마지막에 온 것이 사용자의 스크롤 입력이면 사용자가, 폭 변경이면 재배치가 움직인 것으로 본다
     let away = false, resizedAt = -Infinity, inputAt = -Infinity;
     const SCROLL_KEYS = ['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '];
-    const scrolling = () => performance.now() - inputAt < 300;  // 부드러운 스크롤이 아직 움직이는 중
     const life = new AbortController(), alive = () => root.isConnected || (life.abort(), false);
     window.addEventListener('resize', () => { if (alive()) resizedAt = performance.now(); }, { signal: life.signal });
     const onInput = e => {
@@ -429,7 +429,6 @@ void setup() {
       // 표가 옮겨지고 새 폭으로 다시 배치된 다음에, 고정 헤더를 뺀 화면 가운데로 데려온다
       requestAnimationFrame(() => {
         if (document.activeElement !== focused || inView(focused)) return;
-        if (scrolling()) { away = true; return; }  // 사용자가 스크롤하는 중이면 끼어들지 않는다
         const r = focused.getBoundingClientRect(), top = header.getBoundingClientRect().bottom;
         window.scrollBy({ top: r.top + r.height / 2 - (top + window.innerHeight) / 2, behavior: 'instant' });
       });

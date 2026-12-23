@@ -993,6 +993,18 @@ try {
     const seen = await rowSeen();
     check(`C3 배선표: 휠 없이 ${[from, near, ...rest].join('→')}px 로 연달아 바꾸면 초점 행이 화면 안`, seen.wire === 'sck' && seen.ok, JSON.stringify(seen));
   }
+  // 조금 굴려 행이 아직 보이면 떠난 것이 아니다: 굴린 직후 경계를 넘어도 행을 따라간다
+  for (const path of [[700, 680], [660, 681], [700, 690, 680], [660, 670, 681]]) for (const deltaY of [-45, 45]) {
+    await readRow(path[0]);
+    for (const width of path.slice(1, -1)) await quick(width);
+    const y = await evaluate('scrollY');
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 400, deltaX: 0, deltaY });
+    await sleep(60);
+    const moved = await evaluate('scrollY') - y, still = await rowSeen();
+    await resize(path.at(-1));
+    const seen = await rowSeen();
+    check(`C3 배선표: 휠 ${deltaY}px 뒤 행이 보이는 채로 ${path.join('→')}px 로 넘으면 초점 행이 화면 안`, moved * deltaY > 0 && still.ok && seen.wire === 'sck' && seen.ok, JSON.stringify({ moved, still, seen }));
+  }
   await readRow(700);
   await wheelTop();
   await sleep(400);
