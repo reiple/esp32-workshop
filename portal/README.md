@@ -130,6 +130,8 @@ record: [{ step: 0, date: '2026.12.12', source: '갤러리 ‘표정 표시’',
 퀘스트·배선·개발일지·링크와 내장 부품 데이터는 `site/assets/js/data.js`에 있고, 수련장 레슨은 `site/assets/js/app.js`의 `LESSONS`에 있습니다. 주요 인물은 `data.js`의 `people`에 있고, `crafts.category`로 지정한 분류의 부품이 그 인물의 의뢰 목록과 부품 상세 창에 연결됩니다. 초상화(48×48 도트)는 `pixel.js`의 `PORTRAITS`에 그립니다. 이것들은 고친 뒤 재배포해야 반영됩니다.
 
 > `tests/data.test.mjs`는 **내장** 부품 수량(보유 6 · 배송 대기 3 · 출력 요청 2)을 검사합니다. data.js의 부품을 바꾸면 그 기대값도 함께 바꾸세요. Notion 쪽 변경에는 영향이 없습니다.
+>
+> `tests/fixtures/wiring-main.json`은 확정한 배선 값입니다. C3 그림은 `robot-wiring.js`의 배선표에서 자동으로 그려지므로 좌표를 고칠 필요가 없습니다. 실제 배선을 바꿀 때만 이 파일도 함께 고치세요.
 
 ## 부품창고 사진
 
@@ -167,7 +169,7 @@ docker build -t esp32-toy-web:dev . && docker build -t esp32-toy-sync:dev sync
 bash tests/smoke.sh esp32-toy-web:dev                             # HTTP·보안 헤더·캐시·비루트
 bash tests/sync-smoke.sh esp32-toy-web:dev esp32-toy-sync:dev     # 가짜 Notion → sync → 볼륨 → web → 브라우저
 
-# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·모바일 10개 화면 + 상호작용)
+# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·태블릿·모바일 13개 화면 + 상호작용)
 docker run -d --rm --name esp32-dev -p 127.0.0.1:18081:8080 esp32-toy-web:dev
 node tests/e2e.mjs http://127.0.0.1:18081
 node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 112개 통과)

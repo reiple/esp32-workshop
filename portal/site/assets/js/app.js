@@ -473,21 +473,6 @@ ${shipping.length ? `
   }
   function pinout() {
     return pageHead(menu('pinout'), 'ESP32 DevKitC V4 기준. 배선 전에 전원을 분리하고, 모듈에 인쇄된 핀 이름을 다시 확인하세요.') + `
-<section class="panel pinmap" aria-label="DevKitC V4 핀맵">
-  <ul class="pins">${LEFT.map(r => pinItem(r, 'l')).join('')}</ul>
-  <div class="board" aria-hidden="true">
-    <div class="antenna">ANTENNA</div>
-    <div class="module"><b>ESP32</b><small>WROOM-32E</small></div>
-    <div class="btns"><span>EN</span><span>BOOT</span></div>
-    <div class="usb">USB-C</div>
-  </div>
-  <ul class="pins">${RIGHT.map(r => pinItem(r, 'r')).join('')}</ul>
-</section>
-<div class="legend">
-  ${T.wiring.map(w => `<span><i class="sw c-${w.color}"></i>${esc(w.name)}</span>`).join('')}
-  <span><i class="sw power"></i>전원 (3V3 · GND)</span>
-  <span><i class="sw f-danger"></i>사용 금지</span><span><i class="sw f-warn"></i>주의</span>
-</div>
 <section class="grid g3">
   ${T.wiring.map(w => `
   <article class="panel wire c-${w.color}" id="wire-${w.id}">
@@ -497,6 +482,24 @@ ${shipping.length ? `
     </tbody></table>
     ${w.note ? `<p class="fine">${esc(w.note)}</p>` : ''}
   </article>`).join('')}
+</section>
+<h2 class="section-title">DevKitC V4 핀맵</h2>
+<div class="legend">
+  ${T.wiring.map(w => `<span><i class="sw c-${w.color}"></i>${esc(w.name)}</span>`).join('')}
+  <span><i class="sw power"></i>전원 (3V3 · GND)</span>
+  <span><i class="pin-flag danger">✕</i>사용 금지</span><span><i class="pin-flag">!</i>주의</span>
+</div>
+<section class="panel pinmap" aria-label="DevKitC V4 핀맵">
+  <div class="pin-col"><h3 class="pin-side">왼쪽 줄 <small>안테나 → USB-C</small></h3>
+  <ul class="pins">${LEFT.map(r => pinItem(r, 'l')).join('')}</ul></div>
+  <div class="board" aria-hidden="true">
+    <div class="antenna">ANTENNA</div>
+    <div class="module"><b>ESP32</b><small>WROOM-32E</small></div>
+    <div class="btns"><span>EN</span><span>BOOT</span></div>
+    <div class="usb">USB-C</div>
+  </div>
+  <div class="pin-col"><h3 class="pin-side">오른쪽 줄 <small>안테나 → USB-C</small></h3>
+  <ul class="pins">${RIGHT.map(r => pinItem(r, 'r')).join('')}</ul></div>
 </section>
 <section class="panel">
   <h2>배선 주의 사항</h2>

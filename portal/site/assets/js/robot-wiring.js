@@ -60,6 +60,143 @@ void setup() {
   const TOP_PINS = ['21', '20', '10', '9 (SCL)', '8 (SDA)', '7', '6', '5'];
   const BOT_PINS = ['0', '1', '2', '3', '4', '3V3', 'GND', '5V'];
 
+  /* ---------- 그림: MODES 의 배선표와 TOP_PINS·BOT_PINS 에서 바로 그린다 (좌표에 연결을 따로 적지 않는다) ----------
+   * 방향은 앞면·칩 위쪽, 안테나 왼쪽, USB-C 오른쪽. OLED 는 핀이 위쪽
+   * wide: OLED 왼쪽 · 보드 오른쪽 / tall: 작은 화면용, OLED 위 · 보드 아래. 글씨는 가장 좁게 보일 때도 11px 이상이 되는 크기다 */
+  const OLED_PINS = ['GND', 'VDD', 'SCK', 'SDA'];
+  const COLOR_SHORT = { gnd: '검정', vdd: '빨강', sda: '파랑', sck: '노랑' };
+  const LAYOUTS = {
+    wide: {
+      w: 720, h: 394, font: 15, base: [28, 64, 692, 226], trench: 172,
+      oled: { x: 36, y: 84, w: 200, h: 192, pad: 40 },
+      board: { x: 406, y: 84, w: 274, h: 192, first: 18, pad: 34, usb: [632, 72], chip: 524, button: 578 },
+      top: [22, 48], left: [8, 20], bottom: [300, 326, 352], mid: 262, caption: [543, 384], spare: [676, 298]
+    },
+    tall: {
+      w: 320, h: 546, font: 14, base: [0, 40, 320, 402], trench: 340,
+      oled: { x: 44, y: 44, w: 192, h: 154, pad: 34 },
+      board: { x: 44, y: 260, w: 236, h: 180, first: 12, pad: 30, usb: [238, 62], chip: 152, button: 204 },
+      top: [14, 30], left: [8, 20, 32], right: [250, 266], gap: [216, 240], bottom: [456, 480, 505], caption: [160, 536], spare: [280, 455]
+    }
+  };
+  const pinId = p => p.replace(/^GPIO /, '').replace(/ \(.*/, '');
+  const MONO = 'font-family="ui-monospace, Consolas, \'Apple SD Gothic Neo\', \'Malgun Gothic\', monospace" font-weight="700"';
+
+  function pads(L) {
+    const o = L.oled, b = L.board, side = (o.w - o.pad * 3) / 2;
+    return {
+      oled: OLED_PINS.map((id, i) => ({ id, x: o.x + side + o.pad * i, y: o.y + 15 })),
+      top: TOP_PINS.map((p, i) => ({ id: pinId(p), row: 'top', x: b.x + b.first + b.pad * i, y: b.y + 15 })),
+      bottom: BOT_PINS.map((p, i) => ({ id: pinId(p), row: 'bottom', x: b.x + b.first + b.pad * i, y: b.y + b.h - 15 }))
+    };
+  }
+  // 전원 두 줄은 OLED 왼쪽을 돌아 보드 아래로, 신호 두 줄은 오른쪽으로 보낸다. 쓰지 않는 핀 위로는 지나가지 않는다
+  function route(L, wire, a, b) {
+    const [t1, t2] = L.top, [b0, b1, b2] = L.bottom, [l1, l2, l3] = L.left;
+    if (wire === 'gnd') return [[a.x, a.y], [a.x, t2], [l2, t2], [l2, b1], [b.x, b1], [b.x, b.y]];
+    if (wire === 'vdd') return [[a.x, a.y], [a.x, t1], [l1, t1], [l1, b2], [b.x, b2], [b.x, b.y]];
+    const y = wire === 'sck' ? t1 : t2;
+    if (L.mid) return b.row === 'top' ? [[a.x, a.y], [a.x, y], [b.x, y], [b.x, b.y]]
+      : [[a.x, a.y], [a.x, y], [L.mid, y], [L.mid, b0], [b.x, b0], [b.x, b.y]];
+    const x = L.right[wire === 'sck' ? 1 : 0], g = L.gap[wire === 'sck' ? 1 : 0];
+    if (b.row === 'bottom') return [[a.x, a.y], [a.x, y], [x, y], [x, g], [l3, g], [l3, b0], [b.x, b0], [b.x, b.y]];
+    return b.x === x ? [[a.x, a.y], [a.x, y], [x, y], [b.x, b.y]] : [[a.x, a.y], [a.x, y], [x, y], [x, g], [b.x, g], [b.x, b.y]];
+  }
+  function pathOf(points, r = 8) {
+    const toward = (p, q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(r, d / 2) / d; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+    return points.map((p, i) => i === 0 ? 'M ' + p.join(' ') : i === points.length - 1 ? 'L ' + p.join(' ')
+      : 'L ' + toward(p, points[i - 1]).join(' ') + ' Q ' + p.join(' ') + ' ' + toward(p, points[i + 1]).join(' ')).join(' ');
+  }
+  const textWidth = (t, font) => [...t].reduce((n, c) => n + (c > '\u2fff' ? 1 : .56) * font, 0);
+  const PILL = { gnd: ['#0f172a', '#94a3b8', '#f1f5f9'], vdd: ['#450a0a', '#ef4444', '#fecaca'], sda: ['#172554', '#3b82f6', '#bfdbfe'], sck: ['#422006', '#eab308', '#fef08a'] };
+  function pill(L, wire, text, x, y, anchor = 'middle') {
+    const [bg, line, ink] = PILL[wire], w = Math.ceil(textWidth(text, L.font)) + 14, left = anchor === 'end' ? x - w : x - w / 2;
+    return '<rect x="' + left + '" y="' + (y - 10.5) + '" width="' + w + '" height="21" rx="4" fill="' + bg + '" stroke="' + line + '" stroke-width="1.2"/>' +
+      '<text x="' + (left + w / 2) + '" y="' + (y + L.font * .35) + '" text-anchor="middle" fill="' + ink + '">' + text + '</text>';
+  }
+  function wireLabel(L, r, points, b) {
+    const name = COLOR_SHORT[r.wire], full = r.oled + ' → ' + r.pin.replace(' (', ' / ').replace(')', '') + ' (' + name + ')';
+    if (L.mid) {
+      const [p, q] = b.row === 'top' ? [points[1], points[2]] : [points[points.length - 3], points[points.length - 2]];
+      return pill(L, r.wire, full, (Math.max(p[0], r.wire === 'gnd' || r.wire === 'vdd' ? 28 : 0) + q[0]) / 2, p[1]);
+    }
+    const short = r.oled + '→' + b.id + ' (' + name + ')';
+    if (r.wire === 'gnd' || r.wire === 'vdd') return pill(L, r.wire, short, 116, points[3][1]);
+    if (b.row === 'bottom') return pill(L, r.wire, short, 150, points[3][1]);
+    return pill(L, r.wire, short, b.x - 10, L.gap[r.wire === 'sck' ? 1 : 0], 'end');
+  }
+  function wires(L, modeKey) {
+    const P = pads(L), board = [...P.top, ...P.bottom], order = ['sck', 'sda', 'vdd', 'gnd'];
+    const rows = [...MODES[modeKey].rows].sort((a, b) => order.indexOf(a.wire) - order.indexOf(b.wire));
+    return rows.map(r => {
+      const a = P.oled.find(p => p.id === r.oled), b = board.find(p => p.id === pinId(r.pin)), points = route(L, r.wire, a, b);
+      const d = pathOf(points), halo = r.wire === 'gnd' ? '#cbd5e1' : r.wire === 'vdd' ? '#eceff4' : '#0d1124';
+      const dot = p => '<circle cx="' + p.x + '" cy="' + p.y + '" r="5" fill="' + r.swatch + '" stroke="' + (r.wire === 'gnd' ? '#f8fafc' : '#0d1124') + '" stroke-width="1.5"/>';
+      return '<g class="c3-wire" data-wire="' + r.wire + '">' +
+        '<path d="' + d + '" fill="none" stroke="' + halo + '" stroke-width="8"/>' +
+        '<path class="c3-line" d="' + d + '" fill="none" stroke="' + r.swatch + '" stroke-width="4.5"/>' + dot(a) + dot(b) + wireLabel(L, r, points, b) + '</g>';
+    }).join('');
+  }
+  // 핀 이름표 색: 기본 I2C 민트, 대체 I2C 의 4·5 는 파랑·노랑, 전원은 빨강·회색
+  const TAG = { 9: ['#ccfbf1', '#0d9488', '#115e59'], 8: ['#ccfbf1', '#0d9488', '#115e59'], 5: ['#fef08a', '#ca8a04', '#854d0e'], 4: ['#dbeafe', '#2563eb', '#1e40af'],
+    '3V3': ['#fee2e2', '#dc2626', '#991b1b'], GND: ['#e2e8f0', '#334155', '#0f172a'], '5V': ['#fecaca', '#b91c1c', '#991b1b'] };
+  function pad(L, p, where) {
+    const below = where !== 'bottom', y = below ? p.y + 23 : p.y - 13, tag = where !== 'oled' && TAG[p.id];
+    return '<g data-pad="' + where + '"><circle cx="' + p.x + '" cy="' + p.y + '" r="5.5" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>' +
+      (tag ? '<rect x="' + (p.x - L.board.pad / 2 + 1) + '" y="' + (y - 14) + '" width="' + (L.board.pad - 2) + '" height="19" fill="' + tag[0] + '" stroke="' + tag[1] + '"/>' : '') +
+      '<text x="' + p.x + '" y="' + y + '" text-anchor="middle" fill="' + (tag ? tag[2] : '#ffffff') + '">' + p.id + '</text></g>';
+  }
+  const chip = (x, y, r, text, font) => '<path d="M ' + x + ' ' + (y - r) + ' L ' + (x + r) + ' ' + y + ' L ' + x + ' ' + (y + r) + ' L ' + (x - r) + ' ' + y + ' Z" fill="#2d3748" stroke="#64748b" stroke-width="1.5"/>' +
+    '<text x="' + x + '" y="' + (y + font * .35) + '" text-anchor="middle" fill="#ffffff">' + text + '</text>';
+  function diagram(key) {
+    const L = LAYOUTS[key], P = pads(L), o = L.oled, b = L.board, cy = b.y + b.h / 2, [bx, by, bw, bh] = L.base;
+    const eye = x => '<rect x="' + (x - 14) + '" y="' + (o.y + o.h / 2 - 24) + '" width="28" height="32" fill="#74f5ce"/><rect x="' + (x - 8) + '" y="' + (o.y + o.h / 2 - 18) + '" width="8" height="8" fill="#eef1ff"/>';
+    return '<svg class="c3-svg c3-' + key + '" data-c3-layout="' + key + '" viewBox="0 0 ' + L.w + ' ' + L.h + '" xmlns="http://www.w3.org/2000/svg" role="img" font-size="' + L.font + '" ' + MONO +
+      ' aria-label="ESP32-C3 SuperMini HW-466AB와 0.96인치 4핀 I2C OLED 배선도 (앞면·칩 위쪽, 안테나 왼쪽, USB-C 오른쪽)">' +
+      '<defs><pattern id="c3-holes-' + key + '" width="16" height="16" patternUnits="userSpaceOnUse"><rect x="6" y="6" width="4" height="4" fill="#cfd6e2"/></pattern></defs>' +
+      '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + bh + '" fill="#eceff4"/><rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + bh + '" fill="url(#c3-holes-' + key + ')"/>' +
+      '<rect x="' + bx + '" y="' + L.trench + '" width="' + bw + '" height="16" fill="#cfd6e2"/>' +
+      // OLED
+      '<rect x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '" fill="#12508f" stroke="#0c3c6e" stroke-width="2"/>' +
+      '<rect x="' + (o.x + 12) + '" y="' + (o.y + 48) + '" width="' + (o.w - 24) + '" height="' + (o.h - 78) + '" fill="#070b16" stroke="#334155" stroke-width="1.5"/>' +
+      eye(o.x + o.w / 2 - 32) + eye(o.x + o.w / 2 + 32) +
+      '<text data-c3-screen-sub x="' + (o.x + o.w / 2) + '" y="' + (o.y + o.h - 38) + '" text-anchor="middle" fill="#74f5ce">' + MODES.def.screenSub + '</text>' +
+      '<text x="' + (o.x + o.w / 2) + '" y="' + (o.y + o.h - 10) + '" text-anchor="middle" fill="#ffffff">OLED 0.96" (4핀 I2C)</text>' +
+      // SuperMini
+      '<rect x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" fill="#1a1f29" stroke="#334155" stroke-width="2"/>' +
+      '<rect x="' + (b.x + 2) + '" y="' + (cy - 25) + '" width="14" height="50" fill="#dc2626" stroke="#fca5a5"/><text x="' + (b.x + 20) + '" y="' + (cy + L.font * .35) + '" fill="#fecaca">안테나</text>' +
+      chip(b.chip, cy, 41, 'ESP32-C3', L.font) +
+      [-28, 10].map(dy => '<rect x="' + b.button + '" y="' + (cy + dy) + '" width="18" height="18" fill="#cbd5e1" stroke="#64748b"/><rect x="' + (b.button + 5) + '" y="' + (cy + dy + 5) + '" width="8" height="8" fill="#475569"/>').join('') +
+      '<rect x="' + b.usb[0] + '" y="' + (cy - 30) + '" width="' + b.usb[1] + '" height="60" fill="#cbd5e1" stroke="#475569" stroke-width="2"/><text x="' + (b.usb[0] + b.usb[1] / 2) + '" y="' + (cy + L.font * .35) + '" text-anchor="middle" fill="#0f172a">USB-C</text>' +
+      P.oled.map(p => pad(L, p, 'oled')).join('') + P.top.map(p => pad(L, p, 'top')).join('') + P.bottom.map(p => pad(L, p, 'bottom')).join('') +
+      '<text x="' + L.caption[0] + '" y="' + L.caption[1] + '" text-anchor="middle" fill="#eef1ff">ESP32-C3 SuperMini (앞면·칩 위쪽)</text>' +
+      '<g data-c3-wires="def">' + wires(L, 'def') + '</g><g data-c3-wires="alt" hidden aria-hidden="true">' + wires(L, 'alt') + '</g>' +
+      '<rect x="' + (L.spare[0] - 35) + '" y="' + (L.spare[1] - 10) + '" width="70" height="20" fill="#1e293b" stroke="#f87171"/><text x="' + L.spare[0] + '" y="' + (L.spare[1] + 5) + '" text-anchor="middle" fill="#fecaca">5V 미사용</text>' +
+      '</svg>';
+  }
+
+  /* 뒤집기 도식 3단계. 핀 순서는 모두 TOP_PINS·BOT_PINS 에서 나온다 (뒷면 실크 인쇄는 3V3 를 3.3, GND 를 G 로 줄여 쓴다) */
+  const SILK = { '3V3': '3.3', GND: 'G' };
+  const tone = id => ['5', '6', '7', '8', '9'].includes(id) ? '#74f5ce' : ['5V', 'GND', '3V3', '4'].includes(id) ? '#ff7d8c' : '#b4bfdd';
+  function flipStep(step) {
+    const top = TOP_PINS.map(pinId), bot = BOT_PINS.map(pinId), svg = (w, h, label, body) =>
+      '<svg class="c3-flip-svg" data-flip="' + step + '" viewBox="0 0 ' + w + ' ' + h + '" xmlns="http://www.w3.org/2000/svg" role="img" font-size="15" ' + MONO + ' aria-label="' + label + '">' + body + '</svg>';
+    const label = (id, x, y, anchor, side, name = id) => '<text data-side="' + side + '" x="' + x + '" y="' + y + '" text-anchor="' + anchor + '" fill="' + tone(id) + '">' + name + '</text>';
+    if (step === 'mount') return svg(264, 226, '브레드보드 실제 방향: 위쪽 줄 ' + top.join(' ') + ', 아래쪽 줄 ' + bot.join(' ') + ', USB-C 오른쪽',
+      '<rect x="8" y="30" width="240" height="166" fill="#1e242b" stroke="#74f5ce" stroke-width="2"/><rect x="10" y="88" width="12" height="50" fill="#dc2626"/>' +
+      '<rect x="204" y="86" width="56" height="54" fill="#94a3b8"/><text x="232" y="118" text-anchor="middle" fill="#0f172a">USB-C</text>' + chip(122, 113, 36, '칩 위쪽', 14) +
+      '<text x="122" y="66" text-anchor="middle" fill="#eef1ff">위쪽 줄</text><text x="122" y="172" text-anchor="middle" fill="#eef1ff">아래쪽 줄</text>' +
+      top.map((id, i) => '<circle cx="' + (23 + 30 * i) + '" cy="42" r="4" fill="#e2e8f0"/>' + label(id, 23 + 30 * i, 22, 'middle', 'top')).join('') +
+      bot.map((id, i) => '<circle cx="' + (23 + 30 * i) + '" cy="184" r="4" fill="#e2e8f0"/>' + label(id, 23 + 30 * i, 216, 'middle', 'bottom')).join(''));
+    // USB-C 가 위쪽인 두 면: 위에서 아래로 읽으면 각 줄의 USB-C 쪽 핀부터 나온다
+    const back = step === 'back', left = [...(back ? bot : top)].reverse(), right = [...(back ? top : bot)].reverse();
+    return svg(264, 226, (back ? '구매처 핀맵, 글씨가 있는 뒷면' : '칩이 있는 앞면') + ': USB-C 위쪽, 왼쪽 줄 ' + left.join(' ') + ', 오른쪽 줄 ' + right.join(' '),
+      '<rect x="76" y="22" width="112" height="196" fill="#1e242b" stroke="#475569" stroke-width="2"/><rect x="102" y="4" width="60" height="28" fill="#94a3b8"/><text x="132" y="23" text-anchor="middle" fill="#0f172a">USB-C</text>' +
+      (back ? '<text x="132" y="116" text-anchor="middle" fill="#ffffff">HW-466AB</text><text x="132" y="138" text-anchor="middle" fill="#b4bfdd">(글씨 면)</text>' : chip(132, 122, 32, '칩', 15)) +
+      [[left, 'left', 86, 66, 'end'], [right, 'right', 178, 198, 'start']].map(([ids, side, cx, x, anchor]) => ids.map((id, i) =>
+        '<circle cx="' + cx + '" cy="' + (46 + 22 * i) + '" r="4" fill="#e2e8f0"/>' + label(id, x, 51 + 22 * i, anchor, side, SILK[id] || id)).join('')).join(''));
+  }
+
   function renderRows(modeKey) {
     const mode = MODES[modeKey];
     return mode.rows.map(r => `
@@ -103,218 +240,7 @@ void setup() {
           <p data-c3-banner-body>${def.bannerBody}</p>
         </div>
 
-        <p class="c3-scroll-hint" aria-hidden="true">← 작은 화면에서는 배선도를 좌우로 밀어 전체를 확인하세요 →</p>
-        <div class="c3-stage" data-c3-stage>
-          <svg viewBox="0 0 860 445" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ESP32-C3 SuperMini HW-466AB와 0.96인치 4핀 I2C OLED 배선도 (앞면·칩 위쪽, 안테나 왼쪽, USB-C 오른쪽)">
-            <defs>
-              <filter id="c3-glow-cyan" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="0" stdDeviation="2.5" flood-color="#74f5ce" flood-opacity="0.75"/>
-              </filter>
-            </defs>
-
-            <!-- Breadboard Base -->
-            <rect x="24" y="88" width="812" height="270" rx="10" fill="#eceff4" stroke="#94a3b8" stroke-width="1.5"/>
-            <line x1="46" y1="103" x2="814" y2="103" stroke="#ef4444" stroke-width="2" stroke-opacity="0.6"/>
-            <line x1="46" y1="120" x2="814" y2="120" stroke="#3b82f6" stroke-width="2" stroke-opacity="0.6"/>
-            <line x1="46" y1="326" x2="814" y2="326" stroke="#ef4444" stroke-width="2" stroke-opacity="0.6"/>
-            <line x1="46" y1="343" x2="814" y2="343" stroke="#3b82f6" stroke-width="2" stroke-opacity="0.6"/>
-            <rect x="25" y="216" width="810" height="16" fill="#d8dee9"/>
-            <text x="386" y="227" text-anchor="middle" font-size="9.5" fill="#475569" font-family="ui-monospace, Consolas, monospace" font-weight="700">BREADBOARD CENTER TRENCH</text>
-
-            <!-- LEFT: OLED 0.96" -->
-            <g>
-              <rect x="64" y="138" width="196" height="176" rx="8" fill="#12508f" stroke="#0c3c6e" stroke-width="2"/>
-              <circle cx="80" cy="154" r="8" fill="#eceff4" stroke="#cbd5e1" stroke-width="2.5"/>
-              <circle cx="244" cy="154" r="8" fill="#eceff4" stroke="#cbd5e1" stroke-width="2.5"/>
-              <circle cx="80" cy="298" r="8" fill="#eceff4" stroke="#cbd5e1" stroke-width="2.5"/>
-              <circle cx="244" cy="298" r="8" fill="#eceff4" stroke="#cbd5e1" stroke-width="2.5"/>
-
-              <g font-family="ui-monospace, Consolas, monospace" font-size="10.5" font-weight="700" text-anchor="middle">
-                <circle cx="117" cy="156" r="5.5" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
-                <text x="117" y="175" fill="#ffffff">GND</text>
-                <circle cx="147" cy="156" r="5.5" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
-                <text x="147" y="175" fill="#ffffff">VDD</text>
-                <circle cx="177" cy="156" r="5.5" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
-                <text x="177" y="175" fill="#ffffff">SCK</text>
-                <circle cx="207" cy="156" r="5.5" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
-                <text x="207" y="175" fill="#ffffff">SDA</text>
-              </g>
-
-              <rect x="78" y="185" width="168" height="106" rx="4" fill="#070b16" stroke="#334155" stroke-width="1.5"/>
-              <rect x="135" y="291" width="54" height="23" rx="2" fill="#1e293b"/>
-
-              <g filter="url(#c3-glow-cyan)">
-                <rect x="114" y="216" width="32" height="36" rx="10" fill="#74f5ce"/>
-                <rect x="178" y="216" width="32" height="36" rx="10" fill="#74f5ce"/>
-                <circle cx="125" cy="227" r="4" fill="#eef1ff"/>
-                <circle cx="189" cy="227" r="4" fill="#eef1ff"/>
-                <text data-c3-screen-sub x="162" y="276" text-anchor="middle" font-size="10" fill="#74f5ce" font-family="ui-monospace, Consolas, monospace">${def.screenSub}</text>
-              </g>
-              <rect x="92" y="320" width="140" height="20" rx="4" fill="#eceff4"/>
-              <text x="162" y="334" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e293b">OLED 0.96" (4핀 I2C)</text>
-            </g>
-
-            <!-- RIGHT: ESP32-C3 SuperMini (FRONT VIEW, CHIP UP, ANTENNA LEFT, USB-C RIGHT) -->
-            <g>
-              <text x="515" y="229" text-anchor="end" font-size="10.5" font-weight="700" fill="#334155">안테나 →</text>
-              <rect x="524" y="148" width="234" height="152" rx="7" fill="#1a1f29" stroke="#334155" stroke-width="2"/>
-              <!-- Ceramic Antenna (Left) -->
-              <rect x="526" y="200" width="18" height="48" rx="2" fill="#dc2626" stroke="#fca5a5" stroke-width="1"/>
-              <path d="M531 206 L539 206 L539 214 L531 214 L531 222 L539 222 L539 230 L531 230 L531 238 L539 238" fill="none" stroke="#fde68a" stroke-width="1.3"/>
-              <!-- Crystal & Chip -->
-              <rect x="549" y="192" width="13" height="10" rx="2" fill="#d4af37" stroke="#92400e" stroke-width="1"/>
-              <g transform="translate(592, 224) rotate(45)">
-                <rect x="-20" y="-20" width="40" height="40" rx="2" fill="#2d3748" stroke="#64748b" stroke-width="1.2"/>
-                <text x="0" y="3" text-anchor="middle" font-size="7.5" fill="#cbd5e1" font-family="ui-monospace, Consolas, monospace" font-weight="700">ESP32-C3</text>
-              </g>
-              <!-- Buttons (RST / BOOT) -->
-              <rect x="646" y="193" width="18" height="18" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
-              <circle cx="655" cy="202" r="4.5" fill="#475569"/>
-              <rect x="646" y="237" width="18" height="18" rx="2" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
-              <circle cx="655" cy="246" r="4.5" fill="#475569"/>
-              <!-- USB-C (Right) -->
-              <rect x="708" y="193" width="66" height="62" rx="5" fill="#94a3b8" stroke="#475569" stroke-width="1.8"/>
-              <rect x="716" y="200" width="52" height="48" rx="3" fill="#cbd5e1" opacity="0.55"/>
-              <text x="741" y="228" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a" font-family="ui-monospace, Consolas, monospace">USB-C</text>
-
-              <!-- TOP ROW PINS & INNER LABELS: 21, 20, 10, 9(SCL), 8(SDA), 7, 6, 5 -->
-              <g font-family="ui-monospace, Consolas, monospace" font-size="10" font-weight="700" text-anchor="middle">
-                <circle cx="546" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="572" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="598" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="624" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="650" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="676" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="702" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="728" cy="160" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-
-                <text x="546" y="180" fill="#cbd5e1">21</text>
-                <text x="572" y="180" fill="#cbd5e1">20</text>
-                <text x="598" y="180" fill="#cbd5e1">10</text>
-
-                <rect x="613" y="169" width="22" height="15" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1"/>
-                <text x="624" y="180" fill="#115e59">9</text>
-
-                <rect x="639" y="169" width="22" height="15" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1"/>
-                <text x="650" y="180" fill="#115e59">8</text>
-
-                <text x="676" y="180" fill="#cbd5e1">7</text>
-                <text x="702" y="180" fill="#cbd5e1">6</text>
-
-                <rect x="717" y="169" width="22" height="15" rx="3" fill="#fef08a" stroke="#ca8a04" stroke-width="1"/>
-                <text x="728" y="180" fill="#854d0e">5</text>
-              </g>
-
-              <!-- BOTTOM ROW PINS & INNER LABELS: 0, 1, 2, 3, 4, 3V3, GND, 5V -->
-              <g font-family="ui-monospace, Consolas, monospace" font-size="10" font-weight="700" text-anchor="middle">
-                <circle cx="546" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="572" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="598" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="624" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="650" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="676" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="702" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-                <circle cx="728" cy="288" r="5" fill="#e2e8f0" stroke="#475569" stroke-width="1.3"/>
-
-                <text x="546" y="274" fill="#cbd5e1">0</text>
-                <text x="572" y="274" fill="#cbd5e1">1</text>
-                <text x="598" y="274" fill="#cbd5e1">2</text>
-                <text x="624" y="274" fill="#cbd5e1">3</text>
-
-                <rect x="640" y="263" width="20" height="15" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
-                <text x="650" y="274" fill="#1e40af">4</text>
-
-                <rect x="664" y="263" width="24" height="15" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>
-                <text x="676" y="274" fill="#991b1b" font-size="9">3V3</text>
-
-                <rect x="690" y="263" width="24" height="15" rx="3" fill="#e2e8f0" stroke="#334155" stroke-width="1"/>
-                <text x="702" y="274" fill="#0f172a" font-size="9">GND</text>
-
-                <rect x="717" y="263" width="22" height="15" rx="3" fill="#fecaca" stroke="#b91c1c" stroke-width="1"/>
-                <text x="728" y="274" fill="#991b1b" font-size="9">5V</text>
-              </g>
-
-              <rect x="424" y="320" width="198" height="20" rx="4" fill="#eceff4"/>
-              <text x="523" y="334" text-anchor="middle" font-size="11" font-weight="700" fill="#1e293b">ESP32-C3 SuperMini (앞면·칩 위쪽)</text>
-            </g>
-
-            <!-- MODE A: DEFAULT I2C (GPIO 8=SDA, GPIO 9=SCL) -->
-            <g data-c3-wires="def">
-              <g class="c3-wire" data-wire="sck">
-                <path d="M 177 152 L 177 44 Q 177 32 189 32 L 612 32 Q 624 32 624 44 L 624 156" fill="none" stroke="#0d1124" stroke-width="8" stroke-linecap="round"/>
-                <path d="M 177 152 L 177 44 Q 177 32 189 32 L 612 32 Q 624 32 624 44 L 624 156" fill="none" stroke="#eab308" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="177" cy="156" r="5" fill="#eab308" stroke="#0d1124" stroke-width="1.5"/>
-                <circle cx="624" cy="160" r="5" fill="#eab308" stroke="#0d1124" stroke-width="1.5"/>
-                <rect x="326" y="20" width="172" height="22" rx="11" fill="#422006" stroke="#eab308" stroke-width="1.2"/>
-                <text x="412" y="34.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fef08a" font-family="ui-monospace, Consolas, monospace">SCK → GPIO 9 / SCL (노랑)</text>
-              </g>
-              <g class="c3-wire" data-wire="sda">
-                <path d="M 207 152 L 207 72 Q 207 60 219 60 L 638 60 Q 650 60 650 72 L 650 156" fill="none" stroke="#0d1124" stroke-width="8" stroke-linecap="round"/>
-                <path d="M 207 152 L 207 72 Q 207 60 219 60 L 638 60 Q 650 60 650 72 L 650 156" fill="none" stroke="#3b82f6" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="207" cy="156" r="5" fill="#3b82f6" stroke="#0d1124" stroke-width="1.5"/>
-                <circle cx="650" cy="160" r="5" fill="#3b82f6" stroke="#0d1124" stroke-width="1.5"/>
-                <rect x="356" y="49" width="172" height="22" rx="11" fill="#172554" stroke="#3b82f6" stroke-width="1.2"/>
-                <text x="442" y="63.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#bfdbfe" font-family="ui-monospace, Consolas, monospace">SDA → GPIO 8 / SDA (파랑)</text>
-              </g>
-              <g class="c3-wire" data-wire="vdd">
-                <path d="M 147 152 L 147 104 Q 147 94 157 94 L 348 94 Q 360 94 360 106 L 360 374 Q 360 386 372 386 L 664 386 Q 676 386 676 374 L 676 292" fill="none" stroke="#eceff4" stroke-width="7.5" stroke-linecap="round"/>
-                <path d="M 147 152 L 147 104 Q 147 94 157 94 L 348 94 Q 360 94 360 106 L 360 374 Q 360 386 372 386 L 664 386 Q 676 386 676 374 L 676 292" fill="none" stroke="#ef4444" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="147" cy="156" r="5" fill="#ef4444" stroke="#0d1124" stroke-width="1.5"/>
-                <circle cx="676" cy="288" r="5" fill="#ef4444" stroke="#0d1124" stroke-width="1.5"/>
-                <rect x="424" y="375" width="136" height="21" rx="10.5" fill="#450a0a" stroke="#ef4444" stroke-width="1.2"/>
-                <text x="492" y="389" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fecaca" font-family="ui-monospace, Consolas, monospace">VDD → 3V3 (빨강)</text>
-              </g>
-              <g class="c3-wire" data-wire="gnd">
-                <path d="M 117 152 L 117 82 Q 117 72 127 72 L 376 72 Q 388 72 388 84 L 388 404 Q 388 416 400 416 L 690 416 Q 702 416 702 404 L 702 292" fill="none" stroke="#cbd5e1" stroke-width="7.5" stroke-linecap="round"/>
-                <path d="M 117 152 L 117 82 Q 117 72 127 72 L 376 72 Q 388 72 388 84 L 388 404 Q 388 416 400 416 L 690 416 Q 702 416 702 404 L 702 292" fill="none" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="117" cy="156" r="5" fill="#1e293b" stroke="#f8fafc" stroke-width="1.5"/>
-                <circle cx="702" cy="288" r="5" fill="#1e293b" stroke="#f8fafc" stroke-width="1.5"/>
-                <rect x="504" y="405" width="136" height="21" rx="10.5" fill="#0f172a" stroke="#94a3b8" stroke-width="1.2"/>
-                <text x="572" y="419" text-anchor="middle" font-size="10.5" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, Consolas, monospace">GND → GND (검정)</text>
-              </g>
-              <rect x="748" y="299" width="76" height="22" rx="4" fill="#1e293b" stroke="#f87171" stroke-width="1"/>
-              <text x="786" y="313.5" text-anchor="middle" font-size="10" font-weight="700" fill="#fecaca">5V 미사용</text>
-            </g>
-
-            <!-- MODE B: ALT I2C (GPIO 4=SDA, GPIO 5=SCL) -->
-            <g data-c3-wires="alt" hidden aria-hidden="true">
-              <g class="c3-wire" data-wire="sck">
-                <path d="M 177 152 L 177 46 Q 177 34 189 34 L 716 34 Q 728 34 728 46 L 728 156" fill="none" stroke="#0d1124" stroke-width="8" stroke-linecap="round"/>
-                <path d="M 177 152 L 177 46 Q 177 34 189 34 L 716 34 Q 728 34 728 46 L 728 156" fill="none" stroke="#eab308" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="177" cy="156" r="5" fill="#eab308" stroke="#0d1124" stroke-width="1.5"/>
-                <circle cx="728" cy="160" r="5" fill="#eab308" stroke="#0d1124" stroke-width="1.5"/>
-                <rect x="394" y="22" width="136" height="22" rx="11" fill="#422006" stroke="#eab308" stroke-width="1.2"/>
-                <text x="462" y="36.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fef08a" font-family="ui-monospace, Consolas, monospace">SCK → GPIO 5 (노랑)</text>
-              </g>
-              <g class="c3-wire" data-wire="sda">
-                <path d="M 207 152 L 207 112 Q 207 102 217 102 L 320 102 Q 332 102 332 114 L 332 362 Q 332 374 344 374 L 638 374 Q 650 374 650 362 L 650 292" fill="none" stroke="#eceff4" stroke-width="7.5" stroke-linecap="round"/>
-                <path d="M 207 152 L 207 112 Q 207 102 217 102 L 320 102 Q 332 102 332 114 L 332 362 Q 332 374 344 374 L 638 374 Q 650 374 650 362 L 650 292" fill="none" stroke="#3b82f6" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="207" cy="156" r="5" fill="#3b82f6" stroke="#0d1124" stroke-width="1.5"/>
-                <circle cx="650" cy="288" r="5" fill="#3b82f6" stroke="#0d1124" stroke-width="1.5"/>
-                <rect x="410" y="363" width="136" height="20" rx="10" fill="#172554" stroke="#3b82f6" stroke-width="1.2"/>
-                <text x="478" y="376.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#bfdbfe" font-family="ui-monospace, Consolas, monospace">SDA → GPIO 4 (파랑)</text>
-              </g>
-              <g class="c3-wire" data-wire="vdd">
-                <path d="M 147 152 L 147 86 Q 147 76 157 76 L 348 76 Q 360 76 360 88 L 360 390 Q 360 402 372 402 L 664 402 Q 676 402 676 390 L 676 292" fill="none" stroke="#eceff4" stroke-width="7.5" stroke-linecap="round"/>
-                <path d="M 147 152 L 147 86 Q 147 76 157 76 L 348 76 Q 360 76 360 88 L 360 390 Q 360 402 372 402 L 664 402 Q 676 402 676 390 L 676 292" fill="none" stroke="#ef4444" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="147" cy="156" r="5" fill="#ef4444" stroke="#0d1124" stroke-width="1.5"/>
-                <circle cx="676" cy="288" r="5" fill="#ef4444" stroke="#0d1124" stroke-width="1.5"/>
-                <rect x="442" y="391" width="134" height="20" rx="10" fill="#450a0a" stroke="#ef4444" stroke-width="1.2"/>
-                <text x="509" y="404.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fecaca" font-family="ui-monospace, Consolas, monospace">VDD → 3V3 (빨강)</text>
-              </g>
-              <g class="c3-wire" data-wire="gnd">
-                <path d="M 117 152 L 117 66 Q 117 56 127 56 L 376 56 Q 388 56 388 68 L 388 416 Q 388 428 400 428 L 690 428 Q 702 428 702 416 L 702 292" fill="none" stroke="#cbd5e1" stroke-width="7.5" stroke-linecap="round"/>
-                <path d="M 117 152 L 117 66 Q 117 56 127 56 L 376 56 Q 388 56 388 68 L 388 416 Q 388 428 400 428 L 690 428 Q 702 428 702 416 L 702 292" fill="none" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="117" cy="156" r="5" fill="#1e293b" stroke="#f8fafc" stroke-width="1.5"/>
-                <circle cx="702" cy="288" r="5" fill="#1e293b" stroke="#f8fafc" stroke-width="1.5"/>
-                <rect x="514" y="417" width="134" height="20" rx="10" fill="#0f172a" stroke="#94a3b8" stroke-width="1.2"/>
-                <text x="581" y="430.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, Consolas, monospace">GND → GND (검정)</text>
-              </g>
-              <rect x="748" y="299" width="76" height="22" rx="4" fill="#1e293b" stroke="#f87171" stroke-width="1"/>
-              <text x="786" y="313.5" text-anchor="middle" font-size="10" font-weight="700" fill="#fecaca">5V 미사용</text>
-            </g>
-          </svg>
-        </div>
+        <div class="c3-stage" data-c3-stage>${diagram('wide')}${diagram('tall')}</div>
 
         <div class="c3-pin-strip" data-c3-strip aria-label="SuperMini 물리적 핀 배치">
           <div>
@@ -347,54 +273,13 @@ void setup() {
       <div class="c3-box">
         <h3>뒷면 핀맵 → 앞면 브레드보드 변환 도식</h3>
         <p class="c3-subcopy">구매처 핀맵(<code>HW-466AB</code> 글씨 면)은 <strong>보드 뒷면</strong> 기준입니다. 칩이 위를 보도록 뒤집은 뒤 USB-C를 오른쪽으로 90° 돌리면 실제 장착 방향과 일치합니다.</p>
-        <p class="c3-scroll-hint" aria-hidden="true">← 도식도 좌우로 밀어 순서대로 확인하세요 →</p>
-        <div class="c3-flip-scroll">
-          <svg class="c3-flip-svg" viewBox="0 0 740 154" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="구매처 뒷면 핀맵을 앞면 브레드보드 장착 방향으로 변환하는 3단계 도식">
-            <!-- Step 1: Back View -->
-            <text x="105" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="#eef1ff">① 구매처 핀맵 (뒷면)</text>
-            <rect x="75" y="30" width="60" height="14" rx="3" fill="#94a3b8"/>
-            <text x="105" y="40" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0f172a">USB-C</text>
-            <rect x="65" y="42" width="80" height="92" rx="5" fill="#1e242b" stroke="#475569" stroke-width="1.5"/>
-            <text x="105" y="83" text-anchor="middle" font-size="9" font-weight="700" fill="#cbd5e1">HW-466AB</text>
-            <text x="105" y="97" text-anchor="middle" font-size="8.5" fill="#94a3b8">(글씨 면)</text>
-            <text x="58" y="57" text-anchor="end" font-size="9.5" font-weight="700" fill="#ff7d8c">5V·G·3.3·4</text>
-            <text x="58" y="126" text-anchor="end" font-size="9" fill="#94a3b8">... 0</text>
-            <text x="152" y="57" text-anchor="start" font-size="9.5" font-weight="700" fill="#74f5ce">5·6·7·8·9</text>
-            <text x="152" y="126" text-anchor="start" font-size="9" fill="#94a3b8">... 21</text>
-
-            <!-- Arrow 1 -->
-            <text x="235" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="#8fb4ff">좌우 뒤집기</text>
-            <text x="235" y="93" text-anchor="middle" font-size="16" fill="#8fb4ff">→</text>
-            <text x="235" y="109" text-anchor="middle" font-size="9.5" fill="#b4bfdd">(앞면 보기)</text>
-
-            <!-- Step 2: Front View (USB-C top) -->
-            <text x="355" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="#eef1ff">② 앞면 (칩 위쪽)</text>
-            <rect x="325" y="30" width="60" height="14" rx="3" fill="#94a3b8"/>
-            <text x="355" y="40" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0f172a">USB-C</text>
-            <rect x="315" y="42" width="80" height="92" rx="5" fill="#1e242b" stroke="#475569" stroke-width="1.5"/>
-            <rect x="342" y="75" width="26" height="26" rx="2" fill="#334155" stroke="#64748b"/>
-            <text x="355" y="91" text-anchor="middle" font-size="8" font-weight="700" fill="#e2e8f0">칩</text>
-            <text x="308" y="57" text-anchor="end" font-size="9.5" font-weight="700" fill="#74f5ce">5·6·7·8·9</text>
-            <text x="308" y="126" text-anchor="end" font-size="9" fill="#94a3b8">... 21</text>
-            <text x="402" y="57" text-anchor="start" font-size="9.5" font-weight="700" fill="#ff7d8c">5V·G·3.3·4</text>
-            <text x="402" y="126" text-anchor="start" font-size="9" fill="#94a3b8">... 0</text>
-
-            <!-- Arrow 2 -->
-            <text x="488" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="#8fb4ff">시계방향 90°</text>
-            <text x="488" y="93" text-anchor="middle" font-size="16" fill="#8fb4ff">→</text>
-            <text x="488" y="109" text-anchor="middle" font-size="9.5" fill="#b4bfdd">(장착 방향)</text>
-
-            <!-- Step 3: Mounted orientation -->
-            <text x="630" y="20" text-anchor="middle" font-size="11" font-weight="700" fill="#74f5ce">③ 브레드보드 실제 방향</text>
-            <text x="624" y="44" text-anchor="middle" font-size="9.5" font-weight="700" fill="#74f5ce">위쪽 줄: 21 ... 9(SCL) · 8(SDA) · 7 · 6 · 5</text>
-            <rect x="570" y="55" width="108" height="58" rx="5" fill="#1e242b" stroke="#74f5ce" stroke-width="1.5"/>
-            <rect x="572" y="72" width="10" height="24" rx="1" fill="#dc2626"/>
-            <rect x="656" y="69" width="28" height="30" rx="3" fill="#94a3b8"/>
-            <text x="670" y="87" text-anchor="middle" font-size="8" font-weight="800" fill="#0f172a">USB</text>
-            <text x="618" y="87" text-anchor="middle" font-size="8.5" font-weight="700" fill="#e2e8f0">칩 위쪽</text>
-            <text x="624" y="133" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ff7d8c">아래쪽 줄: 0 ... 4 · 3V3 · GND · 5V</text>
-          </svg>
-        </div>
+        <ol class="c3-flip">
+          <li><b>① 구매처 핀맵 (뒷면)</b>${flipStep('back')}</li>
+          <li class="c3-flip-turn"><b>좌우 뒤집기</b><span aria-hidden="true">→</span><small>(앞면 보기)</small></li>
+          <li><b>② 앞면 (칩 위쪽)</b>${flipStep('front')}</li>
+          <li class="c3-flip-turn"><b>시계방향 90°</b><span aria-hidden="true">→</span><small>(장착 방향)</small></li>
+          <li><b>③ 브레드보드 실제 방향</b>${flipStep('mount')}</li>
+        </ol>
         <div class="c3-danger-note" role="note">
           <strong>⚠ 5V 직결 위험 경고:</strong> 뒷면 핀맵을 뒤집지 않고 앞면 보드에 그대로 꽂으면 위·아래 줄이 반전되어 OLED <code>SDA</code>가 <code>5V</code> 핀에 직결됩니다. USB 전원을 연결하기 전에 아래쪽 줄 맨 오른쪽 <code>5V</code> 핀이 비어 있는지 반드시 확인하세요.
         </div>
@@ -439,15 +324,15 @@ void setup() {
     const banner = root.querySelector('[data-c3-banner]');
     const bannerTitle = root.querySelector('[data-c3-banner-title]');
     const bannerBody = root.querySelector('[data-c3-banner-body]');
-    const screenSub = root.querySelector('[data-c3-screen-sub]');
+    const screenSubs = root.querySelectorAll('[data-c3-screen-sub]');
     const tableHeading = root.querySelector('[data-c3-table-heading]');
     const tbody = root.querySelector('[data-c3-tbody]');
     const codeLine = root.querySelector('[data-c3-code-line]');
     const clearBtn = root.querySelector('[data-c3-clear]');
     const tabs = [...root.querySelectorAll('[data-c3-mode]')];
     const wireLayers = {
-      def: root.querySelector('[data-c3-wires="def"]'),
-      alt: root.querySelector('[data-c3-wires="alt"]')
+      def: root.querySelectorAll('[data-c3-wires="def"]'),
+      alt: root.querySelectorAll('[data-c3-wires="alt"]')
     };
 
     let currentMode = 'def';
@@ -466,8 +351,7 @@ void setup() {
     function highlightWire(wire) {
       if (!wire) { clearHighlight(); return; }
       stage.classList.add('is-dimmed');
-      const layer = wireLayers[currentMode];
-      layer.querySelectorAll('.c3-wire').forEach(el => el.classList.toggle('is-hl', el.dataset.wire === wire));
+      wireLayers[currentMode].forEach(layer => layer.querySelectorAll('.c3-wire').forEach(el => el.classList.toggle('is-hl', el.dataset.wire === wire)));
       tbody.querySelectorAll('tr').forEach(tr => {
         const hit = tr.dataset.wire === wire;
         tr.classList.toggle('is-hl', hit);
@@ -482,15 +366,15 @@ void setup() {
       lockedWire = null;
       const mode = MODES[modeKey];
       tabs.forEach(btn => btn.setAttribute('aria-selected', String(btn.dataset.c3Mode === modeKey)));
-      Object.entries(wireLayers).forEach(([k, g]) => {
+      Object.entries(wireLayers).forEach(([k, layers]) => layers.forEach(g => {
         const hide = k !== modeKey;
         g.toggleAttribute('hidden', hide);
         g.setAttribute('aria-hidden', String(hide));
-      });
+      }));
       banner.className = 'c3-banner c3-banner-' + mode.tone;
       bannerTitle.textContent = mode.bannerTitle;
       bannerBody.innerHTML = mode.bannerBody;
-      screenSub.textContent = mode.screenSub;
+      screenSubs.forEach(t => { t.textContent = mode.screenSub; });
       tableHeading.textContent = mode.tableHeading;
       tbody.innerHTML = renderRows(modeKey);
       codeLine.textContent = mode.codeLine;
@@ -512,13 +396,34 @@ void setup() {
     const tableBox = root.querySelector('[data-c3-table-box]');
     const pinStrip = root.querySelector('[data-c3-strip]');
     const narrow = window.matchMedia('(max-width: 680px)');
+    const header = document.querySelector('.top');
+    const inView = el => {
+      const r = el.getBoundingClientRect(), sticky = header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().bottom : 0;
+      return r.top >= sticky + 8 && r.bottom <= window.innerHeight - 8;
+    };
+    // 읽던 행만 따라간다. 초점을 남겨 둔 채 직접 다른 곳으로 스크롤했으면 화면을 되돌리지 않는다
+    let away = false, resizedAt = -Infinity;
+    const life = new AbortController(), alive = () => root.isConnected || (life.abort(), false);
+    window.addEventListener('resize', () => { if (alive()) resizedAt = performance.now(); }, { signal: life.signal });
+    window.addEventListener('scroll', () => {
+      if (!alive() || performance.now() - resizedAt < 250) return;  // 폭이 바뀌며 저절로 밀린 스크롤은 세지 않는다
+      if (tableBox.contains(document.activeElement)) away = !inView(document.activeElement);
+    }, { signal: life.signal, passive: true });
+    tableBox.addEventListener('focusin', () => { away = false; });
     function placeTable() {
-      if (!root.isConnected) { narrow.removeEventListener('change', placeTable); return; }
-      const focused = tableBox.contains(document.activeElement) ? document.activeElement : null;
+      if (!alive()) return;
+      const focused = tableBox.contains(document.activeElement) ? document.activeElement : null, follow = focused && !away;
       (narrow.matches ? banner : pinStrip).after(tableBox);
       focused?.focus({ preventScroll: true });
+      if (!follow) { if (focused) away = true; return; }
+      // 표가 옮겨지고 새 폭으로 다시 배치된 다음에, 고정 헤더를 뺀 화면 가운데로 데려온다
+      requestAnimationFrame(() => {
+        if (document.activeElement !== focused || inView(focused)) return;
+        const r = focused.getBoundingClientRect(), top = header.getBoundingClientRect().bottom;
+        window.scrollBy({ top: r.top + r.height / 2 - (top + window.innerHeight) / 2, behavior: 'instant' });
+      });
     }
-    narrow.addEventListener('change', placeTable);
+    narrow.addEventListener('change', placeTable, { signal: life.signal });
     placeTable();
 
     tabs.forEach(btn => {
