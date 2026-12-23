@@ -5,7 +5,7 @@ window.m5stackChallenge = function (esc, ext, T) {
 
   let statusColor = 'gold';
   let statusText = '부품창고에서 상태 확인';
-  let statusNote = 'Notion 부품창고 동기화 시 수령 상태가 자동으로 반영됩니다.';
+  let statusNote = '수령 상태는 부품창고를 따라 바뀝니다.';
   let invHref = '#inventory';
   let invLabel = '부품창고 보기 →';
 
@@ -19,8 +19,8 @@ window.m5stackChallenge = function (esc, ext, T) {
       statusText = statusInfo.label + (part.eta ? ` · ${part.eta}` : '');
     }
     statusNote = part.status === 'owned'
-      ? '부품창고에 보유 중으로 등록되어 있습니다. 바로 도전을 시작할 수 있어요!'
-      : '부품창고(m5-cores3-se)와 실시간 연동됩니다. 수령 후 상태가 자동 반영됩니다.';
+      ? '부품창고에 보유 중으로 등록되어 있습니다. 바로 도전을 시작할 수 있습니다.'
+      : '부품창고의 상태를 그대로 보여 줍니다. 받으면 ‘보유’로 바뀝니다.';
     invHref = '#inventory/item-m5-cores3-se';
     invLabel = '부품창고 상세 보기 →';
   }
@@ -109,13 +109,13 @@ window.m5stackChallenge = function (esc, ext, T) {
       badge: '서버 · 알림 연동형',
       badgeColor: 'violet',
       title: '공방 음성 브리핑 단말',
-      subtitle: 'personal-server 알림 수신 · 터치 원격 응답',
+      subtitle: '공방 서버 알림 수신 · 터치 원격 응답',
       gif: 'assets/img/m5stack/workshop-briefing.gif',
       still: 'assets/img/m5stack/workshop-briefing-still.png',
       gifAlt: 'M5Stack CoreS3 SE 화면에서 공방 서버 정상 대기 화면, 배포 완료 알림 카드 슬라이드 인과 음성 브리핑 파형, 터치 확인 및 완료 체크로 이어지는 애니메이션',
       stillAlt: 'M5Stack CoreS3 SE 화면에서 배포 완료 알림 카드와 음성 브리핑 파형, 터치 확인 버튼을 보여 주는 정적 미리보기',
       loopStages: ['공방 상태 대기 화면', '알림 슬라이드 인', 'TTS 음성 브리핑', '터치 확인 → 완료 체크'],
-      fun: 'personal-server 상태, 배포 완료, 봇 알림, 일정 리마인더가 들어오면 화면에 카드를 띄우고 알림음/음성으로 브리핑하며, 터치로 확인·원격 명령을 트리거합니다.',
+      fun: '공방 서버 상태, 배포 완료, 봇 알림, 일정 리마인더가 들어오면 화면에 카드를 띄우고 알림음/음성으로 브리핑하며, 터치로 확인·원격 명령을 트리거합니다.',
       pointLabel: '차별점',
       point: 'AMOLED 대시보드가 눈으로 보는 모니터라면, CoreS3 SE는 소리로 알려주고 터치로 응답하는 공방 컨트롤 단말입니다.',
       steps: [
@@ -185,7 +185,7 @@ window.m5stackChallenge = function (esc, ext, T) {
       </figure>
       <div class="m5-board-intro">
         <div class="m5-board-badges">
-          <span class="badge c-mint">TARGET BOARD</span>
+          <span class="badge c-mint">기준 보드</span>
           <span class="badge c-${statusColor}" data-m5-part-status>${esc(statusText)}</span>
         </div>
         <h2>M5Stack CoreS3 SE</h2>
@@ -208,7 +208,7 @@ window.m5stackChallenge = function (esc, ext, T) {
   </section>
 
   <nav class="panel toc m5-toc" aria-label="M5Stack 도전 바로가기">
-    <a href="#m5stack/spec"><span class="badge c-mint">BOARD</span> CoreS3 SE 사양</a>
+    <a href="#m5stack/spec"><span class="badge c-mint">사양</span> CoreS3 SE</a>
     <a href="#m5stack/voice"><span class="badge c-gold">01</span> AI 음성 비서 로봇</a>
     <a href="#m5stack/pomodoro"><span class="badge c-mint">02</span> 포모도로 &amp; 사운드보드</a>
     <a href="#m5stack/briefing"><span class="badge c-violet">03</span> 공방 음성 브리핑 단말</a>
@@ -217,8 +217,7 @@ window.m5stackChallenge = function (esc, ext, T) {
   ${IDEAS.map(renderIdea).join('')}
 
   <section class="panel m5-refs">
-    <p class="eyebrow">NEXT STEP &amp; DOCS</p>
-    <h2>어디서부터 시작할까요?</h2>
+    <h2>시작 순서와 공식 문서</h2>
     <p>처음에는 외부 연동이 필요 없는 <a href="#m5stack/pomodoro">아이디어 02 (포모도로 &amp; 사운드보드)</a>로 <code>M5Unified</code> 터치·스피커·마이크 기초를 확인한 뒤, ★ 추천 프로젝트인 <a href="#m5stack/voice">아이디어 01 (AI 음성 비서 로봇)</a>이나 <a href="#m5stack/briefing">아이디어 03 (공방 음성 브리핑 단말)</a>로 확장하는 흐름을 권장합니다.</p>
     <ul class="linklist">
       <li>${ext('https://docs.m5stack.com/en/core/M5CoreS3%20SE', 'M5Stack CoreS3 SE 공식 문서')}</li>

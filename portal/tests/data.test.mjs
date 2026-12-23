@@ -46,6 +46,28 @@ test('퀘스트마다 단계가 있고, 수련장 연결이 실제 레슨을 가
   }
 });
 
+test('공방 진행도: 실제 단계만, 단계마다 한 번, 날짜와 포털 안의 근거 주소가 있다', () => {
+  for (const q of T.quests) {
+    assert.ok(Array.isArray(q.record), `${q.id}: record 없음 (기록이 없으면 빈 배열)`);
+    assert.equal(new Set(q.record.map(r => r.step)).size, q.record.length, `${q.id}: 같은 단계가 두 번`);
+    for (const r of q.record) {
+      assert.ok(Number.isInteger(r.step) && q.steps[r.step], `${q.id}: 없는 단계 ${r.step}`);
+      assert.match(r.date, /^\d{4}\.\d{2}\.\d{2}$/, `${q.id}: 날짜 형식`);
+      assert.match(r.href, /^#(gallery\/[a-z0-9-]+|log)$/, `${q.id}: 근거는 갤러리나 개발일지`);
+      assert.ok(r.source, `${q.id}: 근거 이름 없음`);
+    }
+  }
+});
+
+test('개발일지는 최신 기록부터 날짜순이다', () => {
+  const dates = T.log.map(e => e.date);
+  assert.deepEqual([...dates], [...dates].sort().reverse());
+});
+
+test('M5Stack 애니메이션 생성기에 지나갈 날짜를 그려 넣지 않는다', () => {
+  assert.doesNotMatch(read('../scripts/generate-m5stack-gifs.mjs'), /fillText\([^)]*(\d{1,2}\/\d{1,2}\b(?!\s*[·'])|도착 예정)/);
+});
+
 test('월드맵 챕터의 해금 조건이 실제 부품·퀘스트를 가리킨다', () => {
   const parts = new Set(ids(T.parts)), quests = new Set(ids(T.quests));
   for (const c of T.roadmap) {

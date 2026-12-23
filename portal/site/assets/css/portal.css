@@ -59,8 +59,6 @@ h1:focus, main:focus, #item-title:focus { outline: none; }
 #nav .sub[hidden] { display: none; }
 #nav .sub a { padding: 10px 12px; }
 #nav .sub a[aria-current="page"] { background: var(--ink); color: var(--gold); box-shadow: inset 4px 0 0 var(--gold); }
-.tile-group { margin: 22px 4px 10px; font-size: 15px; color: var(--muted); }
-.section-head + .tile-group { margin-top: 4px; }
 
 main { width: min(1180px, 94%); margin: 0 auto; padding: 32px 0 48px; flex: 1; }
 .foot { width: min(1180px, 94%); margin: 0 auto; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 18px 4px 30px; border-top: 2px solid var(--line); font: 13px var(--pixel); color: var(--dim); }
@@ -123,6 +121,24 @@ a.panel:active, button.slot:active { transform: translateY(2px); }
 .lv { font-size: 24px; font-weight: 700; color: var(--text); }
 .lv small { font-size: 13px; }
 .exp .bar { margin-bottom: 0; }
+.my-checks { font-size: 13px; color: var(--dim); }
+.exp .my-checks { margin-top: 6px; }
+/* 최근 결과물 · 도전 과제 · 최근 기록: 왼쪽 사진 하나, 오른쪽에 나머지 둘 */
+.home-top { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; gap: 0 24px; }
+.home-top.no-shot { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+.home-top > section { min-width: 0; }
+.latest { grid-row: 1 / 3; display: flex; flex-direction: column; }
+.latest-card { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.latest-card img { flex: 1; width: 100%; min-height: 0; height: 320px; object-fit: cover; background: var(--ink); }
+.latest-card > span { padding: 0 6px 6px; }
+.latest-card b { display: block; font-family: var(--pixel); color: var(--text); }
+.home-challenges .tiles { display: grid; gap: 14px; }
+.home-log .line:first-child { border: 0; margin: 0; padding: 0; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.incoming { margin-top: 24px; }
+.shortcuts { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
+.shortcuts a { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; font: 700 12px var(--pixel); color: var(--text); text-align: center; }
+.shortcuts canvas { width: 30px; height: 30px; }
 .stat { display: flex; align-items: center; gap: 18px; padding: 18px 22px; }
 .stat b { font-size: 30px; color: var(--text); margin-right: 4px; }
 .stat small { display: block; }
@@ -144,6 +160,8 @@ a.panel:active, button.slot:active { transform: translateY(2px); }
 .check input:checked { background: var(--mint); box-shadow: inset 0 0 0 3px var(--ink), 0 0 0 2px var(--mint); }
 .check input:checked + span { text-decoration: line-through; color: var(--dim); }
 .check input:focus-visible { outline-offset: 3px; }
+.proof { margin: -4px 0 10px 32px; font-size: 13px; }
+.quest > .my-checks { margin: 10px 0 0; }
 details { margin-top: 10px; }
 summary { cursor: pointer; font-family: var(--pixel); color: var(--mint); font-size: 14px; padding: 6px 0; }
 .req { list-style: none; padding: 0; margin: 6px 0 10px; }
@@ -513,6 +531,10 @@ main[data-page="robot"] { max-width: 920px; }
   .g4 { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 860px) {
+  .home-top, .home-top.no-shot { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .latest { grid-row: auto; }
+  .latest-card img { flex: none; height: 280px; object-position: 50% 42%; }
+  .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .g3 { grid-template-columns: 1fr 1fr; }
   .split { grid-template-columns: 1fr; }
   .toc { grid-template-columns: 1fr 1fr; }
@@ -533,11 +555,18 @@ main[data-page="robot"] { max-width: 920px; }
 }
 @media (max-width: 640px) {
   main { padding-top: 20px; }
+  .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .shortcuts a { flex-direction: row; justify-content: flex-start; min-height: 48px; padding: 8px 14px; }
   .g3, .g4, .toc { grid-template-columns: 1fr; }
   .hero { min-height: 0; }
   .scene { position: relative; height: 46vw; display: block; }
   .hero-intro { min-height: 0; padding: 18px; background: #1c1939; max-width: none; }
   .player { grid-template-columns: 1fr 1fr; gap: 14px; }
+  .player > .lv { font-size: 20px; }
+  .player > .lv:last-child { text-align: right; }
+  .stats { gap: 10px; }
+  .stat { flex-direction: column; gap: 8px; padding: 12px 6px; text-align: center; }
+  .stat:after { content: none; }
   .player .exp { grid-column: 1 / -1; grid-row: 2; }
   .panel { padding: 16px; }
   .pinmap { grid-template-columns: 1fr; }
@@ -586,25 +615,45 @@ main[data-page="robot"] { max-width: 920px; }
 }
 
 /* ---------- 갤러리 ---------- */
-.gallery-day { margin-top: 28px; }
+.gallery-days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
+.gallery-day { grid-column: 1 / -1; min-width: 0; }
+.gallery-day.half { grid-column: auto; display: flex; flex-direction: column; }
+.gallery-day.half .shots { flex: 1; display: grid; }
+.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; }
+.half .shots { grid-template-columns: minmax(0, 1fr); }
+.shots .shot { margin-bottom: 4px; }
+.shots .shot:not(.tall) { grid-column: 1 / -1; }
 .day-head { display: flex; align-items: baseline; gap: 12px; margin: 0 4px 12px; font-size: 20px; }
 .day-head .date { color: var(--gold); }
 .day-head small { font: 13px var(--pixel); color: var(--dim); }
 .shot { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; padding: 20px; margin-bottom: 18px; scroll-margin-top: 90px; }
-.shot.tall { grid-template-columns: minmax(0, 360px) 1fr; }
+.shot.tall { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; }  /* 세로 결과물: 사진 아래에 설명 */
 .screen { padding: 10px; background: #0d0f22; box-shadow: var(--px-border); }
 .screen video { display: block; width: 100%; max-height: 72vh; background: #000; object-fit: contain; }
 .screen img { display: block; width: 100%; height: auto; max-height: 72vh; object-fit: contain; }
 .shot-info h3 { margin: 6px 0 10px; font-size: 22px; }
-.shot-info p:not(.eyebrow) { color: var(--muted); }
+.shot-info p:not(.eyebrow) { color: var(--muted); margin-bottom: 8px; }
 .empty { margin-top: 24px; padding: 28px; text-align: center; }
 @media (max-width: 860px) {
-  .shot, .shot.tall { grid-template-columns: 1fr; }
+  .gallery-days, .shots { grid-template-columns: minmax(0, 1fr); }
+  .shot { grid-template-columns: 1fr; }
   .shot.tall .screen { max-width: 420px; justify-self: center; width: 100%; }
 }
 @media (max-width: 640px) { .shot { padding: 14px; } }
 
+/* ---------- 단계 문서 (첫번째 로봇 · OpenGlass): 할 일은 맨 위, 근거 자료는 펼침 상자 ---------- */
+.todo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 12px 0 18px; background: #12172c; box-shadow: inset 0 0 0 2px var(--line); }
+.todo > div { padding: 14px 16px; box-shadow: inset 0 4px 0 var(--gold); }
+.todo > div + div { box-shadow: inset 0 4px 0 var(--mint); }
+.todo dt { font: 700 12px var(--pixel); color: var(--gold); margin-bottom: 4px; }
+.todo > div + div dt { color: var(--mint); }
+.todo dd { margin: 0; color: var(--text); }
+.evidence { margin: 12px 0; padding: 2px 14px; background: #161b33; box-shadow: inset 0 0 0 2px var(--line); }
+.evidence[open] { padding-bottom: 12px; }
+@media (max-width: 640px) { .todo { grid-template-columns: 1fr; } }
+
 .openglass { display: grid; gap: 22px; }
+.openglass .panel > p { margin-top: 10px; }
 .openglass .panel { min-width: 0; scroll-margin-top: 90px; overflow-wrap: anywhere; }
 .openglass h3 { margin-top: 18px; }
 .openglass ul, .openglass ol { padding-left: 1.5em; }

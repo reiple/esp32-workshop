@@ -751,9 +751,9 @@ function renderVoice(f, total) {
     ctx.fillStyle = '#eef1ff';
     ctx.font = '700 12.5px ' + F_KR;
     ctx.textAlign = 'center';
-    ctx.fillText('“CoreS3 SE 보드가 12/24', cx, sy + 107);
+    ctx.fillText('“오늘은 새 표정을', cx, sy + 107);
     ctx.fillStyle = '#74f5ce';
-    ctx.fillText('도착 예정이에요!”', cx, sy + 127);
+    ctx.fillText('그려 보는 날이에요!”', cx, sy + 127);
 
     // 하단 1W 스피커 출력 바
     for (let i = 0; i < 11; i++) {
