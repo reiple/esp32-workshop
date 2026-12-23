@@ -702,7 +702,8 @@ ${LESSONS.map((l, i) => `
   }
 
   function render() {
-    const [route, sub] = location.hash.replace(/^#\/?/, '').split('/');
+    const hash = location.hash;
+    const [route, sub] = hash.replace(/^#\/?/, '').split('/');
     const id = PAGES[route] ? route : 'home';
     const m = MENUS.find(x => x.id === id);
     $$('#nav a').forEach(a => { if (a.dataset.route === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -751,6 +752,7 @@ ${LESSONS.map((l, i) => `
       if (render.ready && !$('#item-dialog')?.open) $('h1', main)?.focus({ preventScroll: true });
     }
     render.ready = true;
+    main.dataset.hash = hash;  // 이 주소를 끝까지 그렸다는 표시 (E2E 가 기다린다)
   }
 
   function buildNav() {

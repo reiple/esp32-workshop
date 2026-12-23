@@ -57,13 +57,15 @@ async function until(what, expr, ms = 15000) {
     try { ok = await evaluate(expr); }
     catch (e) { if (!/context|navigated/i.test(e.message)) throw e; }  // 문서가 바뀌는 순간에만 나는 오류
     if (ok) return;
-    if (Date.now() > end) throw new Error(`${ms}ms 안에 준비되지 않음: ${what} · 화면 ${await evaluate(`location.hash + ' / ' + document.querySelector('#main')?.dataset.page + ' / ' + document.readyState`)}`);
+    if (Date.now() > end) throw new Error(`${ms}ms 안에 준비되지 않음: ${what} · 화면 ${await evaluate(`location.hash + ' / ' + document.querySelector('#main')?.dataset.page + ' ' + document.querySelector('#main')?.dataset.hash + ' / ' + document.readyState`)}`);
     await sleep(50);
   }
 }
+// 앱은 주소를 끝까지 그린 뒤 #main 의 data-hash 에 그 주소 전체를 적는다. 화면 이름만 보면 #robot/supermini 를 #robot/model 로 착각한다.
 // 앱은 부품·갤러리 데이터를 받은 뒤에야 첫 화면을 그린다. 고정 시간을 자면 느린 서버에서 빈 화면을 검사하게 되므로 그려진 것을 확인하고 넘어간다
-const drawn = hash => `(() => { const m = document.querySelector('#main'); return !window.__beforeReload && document.readyState === 'complete' &&
-  m?.dataset.page === ${JSON.stringify(hash.replace(/^#/, '').split('/')[0])} && !!m.querySelector('h1') && !!document.querySelector('#footer-meta').textContent.trim(); })()`;
+// same: 이미 그 주소라 다시 그리지 않는 경우 (필터·상세 창 닫기는 다시 그리지 않고 주소만 바꾼다)
+const drawn = (hash, same = false) => `(() => { const m = document.querySelector('#main'); return !window.__beforeReload && document.readyState === 'complete' &&
+  m?.dataset.page === ${JSON.stringify(hash.replace(/^#/, '').split('/')[0])} && (${same} || m.dataset.hash === ${JSON.stringify(hash)}) && !!m.querySelector('h1') && !!document.querySelector('#footer-meta').textContent.trim(); })()`;
 async function reloadPage(hash) {
   await evaluate('window.__beforeReload = true');  // 새 문서에는 없는 표시: 옛 화면을 새 화면으로 착각하지 않게 한다
   await send('Page.reload', { ignoreCache: true });
@@ -73,7 +75,10 @@ async function reloadPage(hash) {
 async function go(hash, reload = false) {
   // 해시만 다른 주소로 navigate 하면 문서를 다시 불러오지 않으므로, 주소를 바꾼 뒤 강제로 새로고침한다
   if (reload) { await send('Page.navigate', { url: BASE + '/' + hash }); await reloadPage(hash); }
-  else { await evaluate(`location.hash = ${JSON.stringify(hash)}`); await until('이동한 ' + hash, drawn(hash)); await sleep(250); }
+  else {
+    const same = await evaluate(`(() => { const same = location.hash === ${JSON.stringify(hash)}; location.hash = ${JSON.stringify(hash)}; return same; })()`);
+    await until('이동한 ' + hash, drawn(hash, same)); await sleep(250);
+  }
 }
 async function shot(name, captureBeyondViewport = true) {
   if (!SHOTS) return;
@@ -894,12 +899,16 @@ try {
   await go('#robot', true);
   await go('#robot/wire');
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
+  // 같은 화면의 다른 하위 주소를 아직 안 그린 것으로 구분하는지: 준비 판정 자체를 확인한다
   await go('#robot/supermini');
+  check('준비 판정: #robot/supermini 를 그린 화면은 #robot/model·#robot 준비로 보지 않음', await evaluate(drawn('#robot/supermini')) === true && await evaluate(drawn('#robot/model')) === false && await evaluate(drawn('#robot')) === false);
   const c3MobileFocus = await evaluate(`document.activeElement.id === 'robot-supermini' && document.documentElement.scrollWidth <= innerWidth`);
   check('모바일 C3 배선도: 배선표가 그림보다 먼저', await evaluate(`(() => { const top = s => document.querySelector('#robot-supermini ' + s).getBoundingClientRect().top; return top('.c3-table') < top('.c3-stage'); })()`));
   // 화면에 실제로 보이는 그림을 표와 대조한다: 폭마다 그림은 하나, 두 모드 모두 선의 양 끝 핀·색이 표와 같고, 글씨 11px 이상, 옆으로 밀 필요 없음
-  for (const [width, layout] of [[1440, 'wide'], [768, 'wide'], [390, 'tall'], [320, 'tall']]) {
-    await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 600 });
+  // 데스크톱은 스크롤 막대만큼 더 좁다. 320px 와 배치가 바뀌는 680·681, 981, 1040·1041px 를 함께 본다
+  for (const [width, layout, mobile] of [[1440, 'wide'], [1041, 'wide'], [1040, 'wide'], [981, 'wide'], [768, 'wide'], [681, 'wide'], [680, 'tall'], [390, 'tall', true], [320, 'tall', true], [320, 'tall']]) {
+    const at = width + (mobile ? ' 모바일' : '');
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: !!mobile });
     await sleep(200);
     for (const mode of ['def', 'alt']) {
       await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="${mode}"]').click()`);
@@ -916,8 +925,8 @@ try {
         const fits = e => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth;
         return { layouts: svgs.map(s => s.dataset.c3Layout).join(), drawn, table, texts: px.length, min: Math.min(...px), fits: fits(root.querySelector('.c3-stage')) && fits(root.querySelector('.c3-flip')) };
       })()`);
-      check(`[${width}] C3 그림(${mode === 'def' ? '기본 8/9' : '대체 4/5'}) = 배선표: 네 선의 핀·줄·색`, d.layouts === layout && d.drawn.length === 4 && d.drawn.join() === d.table.join(), JSON.stringify(d));
-      check(`[${width}] C3 그림·뒤집기 도식(${mode}) 글씨 11px 이상, 가로로 밀지 않음`, d.texts > 40 && d.min >= 11 && d.fits, JSON.stringify({ min: d.min, texts: d.texts, fits: d.fits }));
+      check(`[${at}] C3 그림(${mode === 'def' ? '기본 8/9' : '대체 4/5'}) = 배선표: 네 선의 핀·줄·색`, d.layouts === layout && d.drawn.length === 4 && d.drawn.join() === d.table.join(), JSON.stringify(d));
+      check(`[${at}] C3 그림·뒤집기 도식(${mode}) 글씨 11px 이상, 가로로 밀지 않음`, d.texts > 40 && d.min >= 11 && d.fits, JSON.stringify({ min: d.min, texts: d.texts, fits: d.fits }));
     }
     await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="def"]').click()`);
   }
@@ -964,7 +973,28 @@ try {
       check(`C3 배선표 ${wire} 행: 폭 ${width}px 로 바뀌어도 초점 행이 화면 안`, seen.wire === wire && seen.ok, JSON.stringify(seen));
     }
   }
-  await evaluate(`window.scrollTo({ top: 0, behavior: 'instant' })`);
+  // 마우스 휠은 실제 입력으로 보낸다 (scrollTo 는 사용자의 입력이 아니다)
+  const wheelTop = async () => { for (let i = 0; i < 30 && await evaluate('scrollY') > 0; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 400, deltaX: 0, deltaY: -1500 }); await sleep(16); } };
+  const quick = async width => { await send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false }); await sleep(30); };
+  const readRow = async width => { await resize(width); await evaluate(`(() => { const r = document.querySelector('#robot-supermini tr[data-wire="sck"]'); document.activeElement.blur(); r.focus(); r.scrollIntoView({ block: 'center', behavior: 'instant' }); })()`); await sleep(400); };
+  for (const [from, near, ...rest] of [[700, 690, 680, 690, 680], [660, 670, 681, 670, 681]]) {
+    await readRow(from);
+    await quick(near);   // 폭을 바꾼 직후(250ms 안) 곧바로 휠로 맨 위까지
+    await wheelTop();
+    const before = await evaluate('scrollY');
+    const ys = [];
+    for (const width of rest) { await quick(width); ys.push(await evaluate('scrollY')); }
+    await sleep(400); ys.push(await evaluate('scrollY'));
+    check(`C3 배선표: ${from}→${near}px 직후 휠로 떠나면 경계를 연달아 넘어도(${rest.join('→')}) 그 자리 유지`, before === 0 && ys.every(y => y === 0) && await evaluate(`document.activeElement?.dataset.wire === 'sck'`), JSON.stringify({ before, ys }));
+    // 떠나지 않았으면 같은 연속 리사이즈에서도 읽던 행을 따라간다
+    await readRow(from);
+    for (const width of [near, ...rest]) await quick(width);
+    await sleep(400);
+    const seen = await rowSeen();
+    check(`C3 배선표: 휠 없이 ${[from, near, ...rest].join('→')}px 로 연달아 바꾸면 초점 행이 화면 안`, seen.wire === 'sck' && seen.ok, JSON.stringify(seen));
+  }
+  await readRow(700);
+  await wheelTop();
   await sleep(400);
   await resize(660);
   check('C3 배선표를 떠나 직접 스크롤한 뒤에는 폭이 바뀌어도 화면을 되돌리지 않음', await evaluate(`scrollY < 200 && document.activeElement?.dataset.wire === 'sck'`), String(await evaluate('scrollY')));

@@ -73,10 +73,10 @@ void setup() {
       top: [22, 48], left: [8, 20], bottom: [300, 326, 352], mid: 262, caption: [543, 384], spare: [676, 298]
     },
     tall: {
-      w: 320, h: 546, font: 14, base: [0, 40, 320, 402], trench: 340,
+      w: 320, h: 546, font: 15, base: [0, 40, 320, 402], trench: 340,
       oled: { x: 44, y: 44, w: 192, h: 154, pad: 34 },
       board: { x: 44, y: 260, w: 236, h: 180, first: 12, pad: 30, usb: [238, 62], chip: 152, button: 204 },
-      top: [14, 30], left: [8, 20, 32], right: [250, 266], gap: [216, 240], bottom: [456, 480, 505], caption: [160, 536], spare: [280, 455]
+      top: [14, 30], left: [8, 20, 32], right: [250, 266], gap: [216, 240], bottom: [456, 480, 505], caption: [160, 536], spare: [281, 455]
     }
   };
   const pinId = p => p.replace(/^GPIO /, '').replace(/ \(.*/, '');
@@ -110,7 +110,7 @@ void setup() {
   const textWidth = (t, font) => [...t].reduce((n, c) => n + (c > '\u2fff' ? 1 : .56) * font, 0);
   const PILL = { gnd: ['#0f172a', '#94a3b8', '#f1f5f9'], vdd: ['#450a0a', '#ef4444', '#fecaca'], sda: ['#172554', '#3b82f6', '#bfdbfe'], sck: ['#422006', '#eab308', '#fef08a'] };
   function pill(L, wire, text, x, y, anchor = 'middle') {
-    const [bg, line, ink] = PILL[wire], w = Math.ceil(textWidth(text, L.font)) + 14, left = anchor === 'end' ? x - w : x - w / 2;
+    const [bg, line, ink] = PILL[wire], w = Math.ceil(textWidth(text, L.font)) + 10, left = anchor === 'end' ? x - w : x - w / 2;
     return '<rect x="' + left + '" y="' + (y - 10.5) + '" width="' + w + '" height="21" rx="4" fill="' + bg + '" stroke="' + line + '" stroke-width="1.2"/>' +
       '<text x="' + (left + w / 2) + '" y="' + (y + L.font * .35) + '" text-anchor="middle" fill="' + ink + '">' + text + '</text>';
   }
@@ -123,7 +123,7 @@ void setup() {
     const short = r.oled + '→' + b.id + ' (' + name + ')';
     if (r.wire === 'gnd' || r.wire === 'vdd') return pill(L, r.wire, short, 116, points[3][1]);
     if (b.row === 'bottom') return pill(L, r.wire, short, 150, points[3][1]);
-    return pill(L, r.wire, short, b.x - 10, L.gap[r.wire === 'sck' ? 1 : 0], 'end');
+    return pill(L, r.wire, short, b.x - 8, L.gap[r.wire === 'sck' ? 1 : 0], 'end');
   }
   function wires(L, modeKey) {
     const P = pads(L), board = [...P.top, ...P.bottom], order = ['sck', 'sda', 'vdd', 'gnd'];
@@ -171,7 +171,7 @@ void setup() {
       P.oled.map(p => pad(L, p, 'oled')).join('') + P.top.map(p => pad(L, p, 'top')).join('') + P.bottom.map(p => pad(L, p, 'bottom')).join('') +
       '<text x="' + L.caption[0] + '" y="' + L.caption[1] + '" text-anchor="middle" fill="#eef1ff">ESP32-C3 SuperMini (앞면·칩 위쪽)</text>' +
       '<g data-c3-wires="def">' + wires(L, 'def') + '</g><g data-c3-wires="alt" hidden aria-hidden="true">' + wires(L, 'alt') + '</g>' +
-      '<rect x="' + (L.spare[0] - 35) + '" y="' + (L.spare[1] - 10) + '" width="70" height="20" fill="#1e293b" stroke="#f87171"/><text x="' + L.spare[0] + '" y="' + (L.spare[1] + 5) + '" text-anchor="middle" fill="#fecaca">5V 미사용</text>' +
+      '<rect x="' + (L.spare[0] - 36) + '" y="' + (L.spare[1] - 10) + '" width="72" height="20" fill="#1e293b" stroke="#f87171"/><text x="' + L.spare[0] + '" y="' + (L.spare[1] + 5) + '" text-anchor="middle" fill="#fecaca">5V 미사용</text>' +
       '</svg>';
   }
 
@@ -402,11 +402,21 @@ void setup() {
       return r.top >= sticky + 8 && r.bottom <= window.innerHeight - 8;
     };
     // 읽던 행만 따라간다. 초점을 남겨 둔 채 직접 다른 곳으로 스크롤했으면 화면을 되돌리지 않는다
-    let away = false, resizedAt = -Infinity;
+    // 스크롤 이벤트만으로는 누가 움직였는지 알 수 없다. 마지막에 온 것이 사용자의 스크롤 입력이면 사용자가, 폭 변경이면 재배치가 움직인 것으로 본다
+    let away = false, resizedAt = -Infinity, inputAt = -Infinity;
+    const SCROLL_KEYS = ['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '];
+    const scrolling = () => performance.now() - inputAt < 300;  // 부드러운 스크롤이 아직 움직이는 중
     const life = new AbortController(), alive = () => root.isConnected || (life.abort(), false);
     window.addEventListener('resize', () => { if (alive()) resizedAt = performance.now(); }, { signal: life.signal });
+    const onInput = e => {
+      if (!alive() || e.defaultPrevented) return;
+      if (e.type === 'keydown' && !SCROLL_KEYS.includes(e.key)) return;
+      if (e.type === 'pointerdown' && e.target !== document.documentElement) return;  // 스크롤 막대
+      inputAt = performance.now();
+    };
+    for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) window.addEventListener(type, onInput, { signal: life.signal, passive: true });
     window.addEventListener('scroll', () => {
-      if (!alive() || performance.now() - resizedAt < 250) return;  // 폭이 바뀌며 저절로 밀린 스크롤은 세지 않는다
+      if (!alive() || (resizedAt > inputAt && performance.now() - resizedAt < 250)) return;  // 폭이 바뀌며 저절로 밀린 스크롤
       if (tableBox.contains(document.activeElement)) away = !inView(document.activeElement);
     }, { signal: life.signal, passive: true });
     tableBox.addEventListener('focusin', () => { away = false; });
@@ -419,6 +429,7 @@ void setup() {
       // 표가 옮겨지고 새 폭으로 다시 배치된 다음에, 고정 헤더를 뺀 화면 가운데로 데려온다
       requestAnimationFrame(() => {
         if (document.activeElement !== focused || inView(focused)) return;
+        if (scrolling()) { away = true; return; }  // 사용자가 스크롤하는 중이면 끼어들지 않는다
         const r = focused.getBoundingClientRect(), top = header.getBoundingClientRect().bottom;
         window.scrollBy({ top: r.top + r.height / 2 - (top + window.innerHeight) / 2, behavior: 'instant' });
       });

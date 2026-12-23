@@ -468,7 +468,7 @@ main[data-page="robot"] { max-width: 920px; }
 .c3-wiring .c3-flip .c3-flip-turn { flex: 0 0 88px; }
 .c3-flip-turn b { margin: 0; font-size: 14px; color: var(--blue); }
 .c3-flip-turn span { display: block; font: 24px/32px var(--pixel); color: var(--blue); }
-@media (max-width: 980px) {
+@media (max-width: 1040px) {  /* 이보다 좁으면 가로 세 칸의 글씨가 11px 아래로 내려간다 */
   .c3-wiring .c3-flip { flex-direction: column; gap: 16px; }
   .c3-wiring .c3-flip li, .c3-wiring .c3-flip .c3-flip-turn { flex: none; width: min(100%, 300px); }
   .c3-flip-turn span { transform: rotate(90deg); }
@@ -825,3 +825,4 @@ main[data-page="robot"] { max-width: 920px; }
   .c3-svg.c3-wide { display: none; }
   .c3-svg.c3-tall { display: block; max-width: 440px; margin: auto; }
 }
+@media (max-width: 360px) { .c3-stage { margin-inline: -8px; } .c3-wiring .c3-flip { padding: 16px 4px; } }  /* 가장 좁은 화면에서도 그림 글씨 11px 이상 */
