@@ -219,7 +219,7 @@ try {
   const blurry = `[...new Set([...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()))
     .map(e => [e, getComputedStyle(e)]).filter(([, s]) => s.fontFamily.startsWith('Galmuri') && ![12, 24, 36, 48].includes(parseFloat(s.fontSize)))
     .map(([e, s]) => (e.className || e.tagName) + ' ' + s.fontSize))].join(', ')`;
-  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot', 'm5stack', 'openglass'];
+  const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot', 'm5stack', 'openglass', 'muse-cores3'];
   for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['tablet', 768, 1024, false], ['mobile', 390, 844, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
     await go('#home', true);
@@ -441,8 +441,8 @@ try {
   const navTop = await evaluate(`[...document.querySelectorAll('#nav .nav-top > li > .top-link')].map(e => e.textContent.replace('▾', '').trim())`);
   check('상단 메뉴 5개', navTop.join(',') === '작업실,모험,도전 과제,주요 인물,갤러리', navTop.join(','));
   const subs = await evaluate(`[...document.querySelectorAll('#nav .sub')].map(u => [...u.querySelectorAll('a')].map(a => a.dataset.route).join(','))`);
-  check('작업실 하위: 홈·부품창고·배선도·개발일지·자료실 / 모험 하위: 퀘스트·수련장·월드맵 / 도전 과제 하위: 첫번째 로봇·M5Stack·OpenGlass',
-    subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot,m5stack,openglass', subs.join(' | '));
+  check('작업실·모험·도전 과제 하위 메뉴 순서',
+    subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot,m5stack,openglass,muse-cores3', subs.join(' | '));
   check('홈 도전 과제에 M5Stack 도전 타일과 픽셀 아이콘 표시', await evaluate(`(() => {
     const a = document.querySelector('.tiles a[href="#m5stack"]');
     const c = a?.querySelector('canvas[data-menu="m5stack"]');
@@ -750,6 +750,13 @@ try {
   // 부품창고(m5-cores3-se) 동기화 연동 확인 (shipping -> owned + 부품창고 상세 바로가기 + 해시 유지/새로고침/정규화)
   const m5Part = { id: 'm5-cores3-se', name: 'M5Stack CoreS3 SE', spec: 'ESP32-S3 · 2.0인치 터치 · 듀얼 마이크', status: 'shipping', eta: '12/24', category: 'board', source: '알리익스프레스', quests: [] };
   let stopM5 = await serve({ syncedAt: new Date().toISOString(), parts: [base, m5Part] });
+  await go('#muse-cores3/board', true);
+  await key('Tab', 'Tab', 9);
+  check('Muse Gadgets 부품 링크로 키보드 초점 이동', await evaluate(`document.activeElement.hash === '#inventory/item-m5-cores3-se'`));
+  await key('Enter', 'Enter', 13);
+  check('Muse Gadgets에서 CoreS3 SE 부품 상세 창 열기', await evaluate(`
+    location.hash === '#inventory/item-m5-cores3-se' && document.querySelector('#item-dialog')?.open &&
+    document.querySelector('#item-title')?.textContent === 'M5Stack CoreS3 SE'`));
   await go('#m5stack', true);
   check('M5Stack 부품창고 연동 (배송 대기 · 12/24 도착 예정)',
     await evaluate(`document.querySelector('[data-m5-part-status]')?.textContent === '배송 대기 · 12/24 도착 예정' && document.querySelector('[data-m5-inv-link]')?.getAttribute('href') === '#inventory/item-m5-cores3-se'`));
@@ -883,6 +890,26 @@ try {
   await evaluate(`document.querySelector('#sub-challenges a').click()`);
   await sleep(250);
   check('320px 도전 과제 메뉴 이동과 가로 폭', await evaluate(`location.hash === '#robot' && document.documentElement.scrollWidth <= innerWidth && document.querySelector('#sub-challenges').hidden`));
+  await go('#home');
+  await evaluate(`document.querySelector('.home-challenges a[href="#muse-cores3"]').click()`);
+  await until('작업실에서 Muse Gadgets 열기', drawn('#muse-cores3'));
+  await shot('mobile-320-muse-cores3');
+  check('320px Muse Gadgets 가로 폭, 단계 링크 터치 영역과 부품창고 대체 링크', await evaluate(`
+    document.documentElement.scrollWidth <= innerWidth &&
+    document.querySelector('.muse-cores3 a[href="#inventory"]') &&
+    [...document.querySelectorAll('.muse-cores3 nav a')].every(a => a.getBoundingClientRect().height >= 40)`));
+  await key('Tab', 'Tab', 9);
+  check('Muse Gadgets 제목에서 첫 단계로 키보드 초점 이동', await evaluate(`
+    document.activeElement.hash === '#muse-cores3/board' && getComputedStyle(document.activeElement).outlineStyle === 'dashed'`));
+  await key('Enter', 'Enter', 13);
+  await until('Muse Gadgets 보드 단계 열기', drawn('#muse-cores3/board'));
+  check('Muse Gadgets 단계로 초점 이동 및 제목 표시', await evaluate(`
+    document.activeElement.id === 'muse-cores3-board' &&
+    document.activeElement.getBoundingClientRect().top >= document.querySelector('.top').getBoundingClientRect().bottom`));
+  await go('#muse-cores3/korean', true);
+  check('Muse Gadgets 한글 자막 딥링크 새로고침과 앱 플래시 범위 표시', await evaluate(`
+    document.activeElement.id === 'muse-cores3-korean' &&
+    document.activeElement.textContent.includes('0x20000~0x390FFF')`));
   await go('#openglass', true);
   await shot('mobile-320-openglass');
   await evaluate(`document.querySelector('.openglass a[href="#openglass/photo"]').click()`);

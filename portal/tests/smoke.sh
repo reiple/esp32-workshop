@@ -40,6 +40,7 @@ check 'HTML 캐시 안 함'    /index.html                     200 'cache-contro
 check 'HTML 보안 헤더'     /index.html                     200 'x-content-type-options: nosniff'
 check '앱 스크립트'        /assets/js/app.js               200 'content-type: application/javascript'
 check 'M5Stack 스크립트'   /assets/js/m5stack.js           200 'content-type: application/javascript'
+check 'Muse Gadgets 스크립트' /assets/js/muse-cores3.js    200 'content-type: application/javascript'
 check '스크립트 gzip'      /assets/js/app.js               200 'content-encoding: gzip'
 check '데이터'             /assets/js/data.js              200 'cache-control: public, max-age=3600'
 check '도트 그림'          /assets/js/pixel.js             200
@@ -77,7 +78,7 @@ server=$(curl -sS -D - -o /dev/null "$BASE/" | grep -i '^server:' | tr -d '\r')
 if [[ "$server" =~ [0-9] ]]; then echo "FAIL 서버 버전 노출: $server"; fail=1; else echo "ok   서버 버전 숨김 ($server)"; fi
 
 body=$(curl -sS "$BASE/")
-for f in assets/js/data.js assets/js/pixel.js assets/js/guard.js assets/js/robot-model.js assets/js/robot-wiring.js assets/js/robot.js assets/js/m5stack.js assets/js/app.js assets/css/portal.css; do
+for f in assets/js/data.js assets/js/pixel.js assets/js/guard.js assets/js/robot-model.js assets/js/robot-wiring.js assets/js/robot.js assets/js/m5stack.js assets/js/muse-cores3.js assets/js/app.js assets/css/portal.css; do
   grep -q "$f" <<<"$body" || { echo "FAIL index.html이 $f 를 불러오지 않음"; fail=1; }
 done
 

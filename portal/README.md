@@ -14,7 +14,7 @@ ESP32 Toy 프로젝트의 2D 도트 RPG풍 포털입니다. **https://esp32.reid
 | **모험** ▾ | 퀘스트 | 프로젝트별 공방 진행도와 근거 기록, 개인 체크(이 브라우저에 저장), 준비물, 관련 수련, 결과물 영상 |
 | | 수련장 | Arduino IDE 설정부터 I2C 스캔, OLED, 큐브용 화면 반전, 터치 입력까지 예제 코드 |
 | | 월드맵 | 부품 수령과 공방 진행도로 자동으로 열리는 챕터 지도 |
-| **도전 과제** ▾ | 첫번째 로봇 · M5Stack 도전 · OpenGlass AI 안경 클립 | 터치 표정 로봇(`#robot`, 본문 `robot.js`, 조립 `robot-model.js`, SuperMini 배선 `robot-wiring.js`) · CoreS3 SE 프로젝트(`#m5stack`, `m5stack.js`) · 안경 카메라와 iPhone 음성 답변(`#openglass`, `openglass.js`). 파일은 `site/assets/js/`에서 관리 |
+| **도전 과제** ▾ | 첫번째 로봇 · M5Stack 도전 · OpenGlass AI 안경 클립 · CoreS3 SE Muse Gadgets | 터치 표정 로봇(`#robot`, 본문 `robot.js`, 조립 `robot-model.js`, SuperMini 배선 `robot-wiring.js`) · CoreS3 SE 프로젝트(`#m5stack`, `m5stack.js`) · 안경 카메라와 iPhone 음성 답변(`#openglass`, `openglass.js`) · Muse 설치·페어링·한글 자막(`#muse-cores3`, `muse-cores3.js`). 파일은 `site/assets/js/`에서 관리 |
 | **주요 인물** | | 공방을 돕는 인물 소개. 3D 프린팅 장인 **Zoltas님**(케이스 출력 담당)의 상상 초상화, 소개, 특기, 맡긴 의뢰 목록 |
 | **갤러리** | | 작업 결과물 사진·영상과 설명을 날짜별로. 퀘스트와 연결하면 퀘스트 카드에 결과물 링크가 생김 |
 
@@ -169,7 +169,7 @@ docker build -t esp32-toy-web:dev . && docker build -t esp32-toy-sync:dev sync
 bash tests/smoke.sh esp32-toy-web:dev                             # HTTP·보안 헤더·캐시·비루트
 bash tests/sync-smoke.sh esp32-toy-web:dev esp32-toy-sync:dev     # 가짜 Notion → sync → 볼륨 → web → 브라우저
 
-# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·태블릿·모바일 13개 화면 + 상호작용)
+# 3) 브라우저 E2E (Chrome/Edge, 데스크톱·태블릿·모바일 14개 화면 + 상호작용)
 docker run -d --rm --name esp32-dev -p 127.0.0.1:18081:8080 esp32-toy-web:dev
 node tests/e2e.mjs http://127.0.0.1:18081
 node tests/e2e.mjs https://esp32.reiden.net                       # 운영 사이트 (동기화 전이면 112개 통과)
