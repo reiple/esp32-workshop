@@ -4,12 +4,77 @@
 
   const sdk = 'https://github.com/meta/muse-gadget-sdk/blob/0d5efcbf06197ea103fce8cad13862e32791a7a5/esp32/';
   const boardDocs = 'https://docs.m5stack.com/en/core/CoreS3-SE';
+  const board = 'M5Stack CoreS3 SE';
+  const flows = [
+    { title: '초기 설치·토큰 저장 (1회)', tone: 'usb', nodes: [
+      ['PC'], ['USB-C 시리얼', 'esptool 펌웨어', '&gt;sdk_token=...'], [board, '토큰 → NVS']
+    ] },
+    { title: '최초 페어링 (1회)', tone: 'ble', both: true, nodes: [
+      ['휴대폰 Muse 앱'], ['BLE 광고', 'MuseGadget-XXXXXX', 'Wi-Fi·세션 설정'], [board, 'PWR 확인']
+    ] },
+    { title: '평상시 대화 (Wi-Fi)', tone: 'wifi', nodes: [
+      [board, '마이크 ES7210', 'PWR 길게 누르기'], ['음성 전송 · Wi-Fi', 'TLS/Noise 암호화'],
+      ['Muse 서버 / 개인 VM'], ['전사·AI 텍스트 응답'], [board, '320×240 LCD', 'GNU Unifont', '한글 자막']
+    ] }
+  ];
+  const options = [
+    ['외출 시 Wi-Fi 경로', 'CoreS3 SE → 휴대폰 핫스팟 → 서버'],
+    ['실시간 음성 통화 (실험적)', 'CONFIG_MUSE_REALTIME_VOICE=y', '→ 스피커(AW88298) 음성 출력']
+  ];
 
-  window.museCores3Challenge = function (ext, hasPart) {
+  function flowDiagram(tall) {
+    const layout = tall ? 'tall' : 'wide';
+    const width = tall ? 288 : 992;
+    const gap = 24;
+    const lineHeight = 24;
+    const marker = 'muse-arrow-' + layout;
+    let y = 8;
+    const box = (lines, x, top, w, h) => `<rect x="${x}" y="${top}" width="${w}" height="${h}"/>` +
+      lines.map((line, i) => `<text x="${x + w / 2}" y="${top + h / 2 + (i - (lines.length - 1) / 2) * lineHeight}" text-anchor="middle" dominant-baseline="central">${line}</text>`).join('');
+    const stages = flows.map(({ title, tone, both, nodes }) => {
+      const heading = `<text class="muse-flow-heading" x="8" y="${y + 18}">${title}</text>`;
+      const nodeWidth = tall ? width - 16 : Math.floor((width - 16 - (nodes.length - 1) * gap) / nodes.length);
+      const rowHeight = Math.max(...nodes.map(lines => lines.length)) * lineHeight + 16;
+      y += 32;
+      const nodesAndArrows = nodes.map((lines, i) => {
+        const x = tall ? 8 : 8 + i * (nodeWidth + gap);
+        const height = tall ? lines.length * lineHeight + 16 : rowHeight;
+        const rect = `<g>${box(lines, x, y, nodeWidth, height)}</g>`;
+        const mid = y + height / 2;
+        const path = tall ? `M${x + nodeWidth / 2} ${y + height + 2}v${gap - 4}` : `M${x + nodeWidth + 2} ${mid}h${gap - 4}`;
+        if (tall) y += height + (i < nodes.length - 1 ? gap : 0);
+        const arrow = i < nodes.length - 1 ? `<path d="${path}"${both ? ` marker-start="url(#${marker})"` : ''} marker-end="url(#${marker})"/>` : '';
+        return rect + arrow;
+      }).join('');
+      y += tall ? gap : rowHeight + gap;
+      return `<g class="muse-flow-${tone}">${heading}${nodesAndArrows}</g>`;
+    }).join('');
+    const notes = options.map((lines, i) => {
+      const w = tall ? width - 16 : (width - 32) / 2;
+      const x = tall ? 8 : 8 + i * (w + 16);
+      const note = `<g class="muse-flow-option">${box(lines, x, y, w, 80)}</g>`;
+      if (tall) y += 88;
+      return note;
+    }).join('');
+    return `<svg data-muse-layout="${layout}" viewBox="0 0 ${width} ${tall ? y : y + 88}" role="img" aria-label="Muse Gadgets의 USB-C 설치, BLE 페어링, Wi-Fi 대화와 확장 경로">
+      <defs><marker id="${marker}" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0l8 4-8 4z"/></marker></defs>
+      ${stages}${notes}
+    </svg>`;
+  }
+
+  function productPhoto(photo) {
+    return `<figure class="muse-photo">
+      ${photo?.src ? `<span class="photo-frame"><img src="${photo.src}" alt="기상 관측 화면이 켜진 M5Stack CoreS3 SE 정면"></span>` : '<span class="photo-frame missing">사진 미등록</span>'}
+      <figcaption class="photo-info">${photo ? `${photo.note}<br>사진 출처 · ${photo.credit}` : 'M5Stack CoreS3 SE'}</figcaption>
+    </figure>`;
+  }
+
+  window.museCores3Challenge = function (ext, hasPart, photo) {
     return `
 <article class="muse-cores3" aria-label="CoreS3 SE 제작 기록">
   <nav class="panel actions" aria-label="Muse Gadgets 제작 단계">
     <a class="btn" href="#muse-cores3/board">보드 선정</a>
+    <a class="btn" href="#muse-cores3/flow">통신 구조</a>
     <a class="btn" href="#muse-cores3/connect">USB 연결</a>
     <a class="btn" href="#muse-cores3/install">백업과 설치</a>
     <a class="btn" href="#muse-cores3/pair">토큰과 페어링</a>
@@ -19,18 +84,35 @@
 
   <section class="panel" id="muse-cores3-board" aria-labelledby="muse-cores3-board-title">
     <h2 id="muse-cores3-board-title">1. CoreS3 SE를 고른 이유</h2>
-    <p>공방이 보유한 부품을 Muse 지원 목록과 대조했습니다. M5Stack CoreS3 SE는 납땜이나 배선 없이 공식 <code>muse-m5stack-cores3</code> 타깃으로 전체 터치 UI와 음성 입력을 사용할 수 있었습니다.</p>
-    <ul>
-      <li><strong>메모리</strong> ESP32-S3, 16 MB 플래시, 8 MB Quad PSRAM</li>
-      <li><strong>화면과 터치</strong> 2인치 320×240 ILI9342C LCD, FT6336U 터치 컨트롤러</li>
-      <li><strong>오디오</strong> AW88298 스피커 앰프, ES7210 듀얼 마이크 입력</li>
-      <li><strong>전원과 I/O</strong> AXP2101 PMU, AW9523B I/O 확장기</li>
-    </ul>
-    <p>위 구성은 일반 CoreS3와 같습니다. SE 구성에서 빠진 카메라·IMU·근접 센서·지자기 센서·하단 배터리는 USB 전원으로 진행한 Muse 실습에 필요하지 않았습니다.</p>
-    <div class="actions">
-      <a class="btn btn-gold" href="${hasPart ? '#inventory/item-m5-cores3-se' : '#inventory'}">${hasPart ? '부품창고에서 CoreS3 SE 보기' : '부품창고 열기'}</a>
-      ${ext(boardDocs, 'CoreS3 SE 하드웨어 문서', 'btn')}
+    <div class="muse-board">
+      <div>
+        <p>공방이 보유한 부품을 Muse 지원 목록과 대조했습니다. M5Stack CoreS3 SE는 납땜이나 배선 없이 공식 <code>muse-m5stack-cores3</code> 타깃으로 전체 터치 UI와 음성 입력을 사용할 수 있었습니다.</p>
+        <ul>
+          <li><strong>메모리</strong> ESP32-S3, 16 MB 플래시, 8 MB Quad PSRAM</li>
+          <li><strong>화면과 터치</strong> 2인치 320×240 ILI9342C LCD, FT6336U 터치 컨트롤러</li>
+          <li><strong>오디오</strong> AW88298 스피커 앰프, ES7210 듀얼 마이크 입력</li>
+          <li><strong>전원과 I/O</strong> AXP2101 PMU, AW9523B I/O 확장기</li>
+        </ul>
+        <p>위 구성은 일반 CoreS3와 같습니다. SE 구성에서 빠진 카메라·IMU·근접 센서·지자기 센서·하단 배터리는 USB 전원으로 진행한 Muse 실습에 필요하지 않았습니다.</p>
+        <div class="actions">
+          <a class="btn btn-gold" href="${hasPart ? '#inventory/item-m5-cores3-se' : '#inventory'}">${hasPart ? '부품창고에서 CoreS3 SE 보기' : '부품창고 열기'}</a>
+          ${ext(boardDocs, 'CoreS3 SE 하드웨어 문서', 'btn')}
+        </div>
+      </div>
+      ${productPhoto(photo)}
     </div>
+  </section>
+
+  <section class="panel" id="muse-cores3-flow" aria-labelledby="muse-cores3-flow-title">
+    <h2 id="muse-cores3-flow-title">Muse Gadgets 통신 구조</h2>
+    <ul id="muse-flow-summary">
+      <li><strong>USB-C · 첫 설치</strong> PC에서 esptool로 펌웨어를 쓰고, 시리얼 콘솔에서 <code>&gt;sdk_token=...</code>을 입력해 보드의 NVS에 저장합니다.</li>
+      <li><strong>BLE · 페어링</strong> 휴대폰 Muse 앱이 <code>MuseGadget-XXXXXX</code> 광고를 찾아 Wi-Fi와 세션을 설정합니다. 보드의 PWR 버튼으로 확인합니다. 이 구성에서 BLE는 처음 연결하거나 다시 페어링할 때 사용합니다.</li>
+      <li><strong>Wi-Fi · 평상시 대화</strong> 보드의 PWR을 길게 눌러 ES7210 마이크 입력을 보냅니다. Wi-Fi가 있어야 보드가 Muse 서버와 개인 VM에 연결됩니다. 클라우드 API는 TLS, 대화 세션은 Noise로 보호됩니다. 서버가 음성을 전사하고 AI 답변 텍스트를 보내면 보드는 320×240 LCD에 GNU Unifont 한글 자막을 표시합니다.</li>
+      <li><strong>외출과 확장</strong> 외출 중에는 휴대폰 핫스팟을 Wi-Fi로 사용합니다. 실험적 <code>CONFIG_MUSE_REALTIME_VOICE=y</code> 빌드의 실시간 통화에서는 AW88298 앰프에 연결된 스피커로 음성을 출력합니다.</li>
+    </ul>
+    <div class="muse-flow-diagram">${flowDiagram(false)}${flowDiagram(true)}</div>
+    <p>${ext(sdk + 'README.md', 'Muse Gadget SDK 통신·설정 문서')}</p>
   </section>
 
   <section class="panel" id="muse-cores3-connect" aria-labelledby="muse-cores3-connect-title">

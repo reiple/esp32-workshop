@@ -267,12 +267,47 @@ test('Muse Gadgets 단계 링크와 부품 상세 경로가 유효하다', () =>
   const html = render(ext, true);
   const sections = [...html.matchAll(/<section [^>]*id="muse-cores3-([a-z]+)"/g)].map(m => m[1]);
   const links = [...html.matchAll(/href="#muse-cores3\/([a-z]+)"/g)].map(m => m[1]);
-  assert.deepEqual(sections, ['board', 'connect', 'install', 'pair', 'korean', 'extend']);
+  assert.deepEqual(sections, ['board', 'flow', 'connect', 'install', 'pair', 'korean', 'extend']);
   assert.deepEqual(links, sections);
   assert.match(html, /href="#inventory\/item-m5-cores3-se"/);
   assert.match(render(ext, false), /href="#inventory"/);
   assert.match(html, /&gt;sdk_token=mgst_\.\.\./);
   assert.doesNotMatch(html, /mgst_[a-zA-Z0-9]+/);
+});
+
+test('Muse Gadgets 통신 흐름은 두 SVG와 같은 내용을 담은 텍스트로 제공된다', () => {
+  const context = { window: {} };
+  vm.runInNewContext(read('assets/js/muse-cores3.js'), context);
+  const html = context.window.museCores3Challenge(() => '', false);
+  const diagrams = [...html.matchAll(/<svg[^>]*data-muse-layout="(wide|tall)"[^>]*>[\s\S]*?<\/svg>/g)];
+  assert.deepEqual(diagrams.map(m => m[1]), ['wide', 'tall']);
+  for (const [svg, layout] of diagrams) {
+    assert.match(svg, /role="img" aria-label="[^"]+"/);
+    for (const label of ['USB-C 시리얼', 'esptool 펌웨어', '&gt;sdk_token=...', 'NVS',
+      'MuseGadget-XXXXXX', 'Wi-Fi·세션 설정', 'PWR 확인', 'ES7210', 'PWR 길게 누르기',
+      'TLS/Noise 암호화', '개인 VM', '전사·AI 텍스트 응답', '320×240 LCD', 'GNU Unifont',
+      '휴대폰 핫스팟', 'CONFIG_MUSE_REALTIME_VOICE=y', 'AW88298']) {
+      assert.ok(svg.includes(label), `${layout}: ${label}`);
+    }
+    assert.match(svg, new RegExp(`marker-start="url\\(#muse-arrow-${layout}\\)"`));
+    assert.match(svg, /class="muse-flow-option"/);
+  }
+  assert.match(html, /id="muse-flow-summary"[\s\S]*?음성을 전사[\s\S]*?한글 자막/);
+});
+
+test('Muse Gadgets 사진 설명은 재고와 독립적이며 사진이 미등록이어도 표시된다', () => {
+  const context = { window: {} };
+  vm.runInNewContext(read('assets/js/muse-cores3.js'), context);
+  const render = context.window.museCores3Challenge;
+  const photo = { src: 'assets/parts/m5-cores3-se.webp', note: 'CoreS3 SE 정면 사진', credit: 'navarrerock · MIT · 자르기' };
+  const figure = html => html.match(/<figure class="muse-photo">[\s\S]*?<\/figure>/)?.[0];
+  const html = figure(render(() => '', false, photo));
+  assert.equal(html, figure(render(() => '', true, photo)));
+  assert.match(html, /<img[^>]*src="assets\/parts\/m5-cores3-se\.webp"[^>]*alt="[^"]*CoreS3 SE[^"]*"/);
+  assert.match(html, /<figcaption[\s\S]*?CoreS3 SE 정면 사진[\s\S]*?navarrerock · MIT · 자르기/);
+  const fallback = figure(render(() => '', false));
+  assert.match(fallback, /사진 미등록/);
+  assert.doesNotMatch(fallback, /<img\b/);
 });
 
 function c3() {
