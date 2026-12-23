@@ -192,7 +192,7 @@ try {
     await go('#muse-cores3', true);
     check('공개 Muse Gadgets 단계와 CoreS3 SE 부품 링크', await evaluate(`
       document.querySelector('main h1')?.textContent === 'CoreS3 SE Muse Gadgets' &&
-      document.querySelectorAll('.muse-cores3 section').length === 6 &&
+      document.querySelectorAll('.muse-cores3 section').length === 7 &&
       !!document.querySelector('.muse-cores3 a[href="#inventory/item-m5-cores3-se"]')`));
     check('공개 도전 과제 메뉴의 Muse Gadgets 아이콘', await evaluate(museMenuIcon));
     await go('#muse-cores3/korean');
@@ -427,6 +427,11 @@ try {
   check('배송 대기 부품은 도착일 유지 (목록·상세)', eta.waiting.meta.includes('배송 대기 · 12/28') && eta.waiting.specs.includes('12/28'), JSON.stringify(eta.waiting));
   check('보유 테두리만 조용하게, 배송 대기는 상태 색 유지', eta.got.quiet && !eta.waiting.quiet &&
     !eta.got.shadow.includes('rgb(116, 245, 206)') && eta.waiting.shadow.includes('rgb(255, 207, 113)'));
+  await go('#muse-cores3/board');
+  await until('Muse 재고에 품목이 없을 때 사진 로드', `document.querySelector('.muse-photo img')?.naturalWidth > 0`);
+  check('Muse 동기화 재고에 CoreS3 SE가 없어도 사진과 부품창고 링크 표시', await evaluate(`
+    !!document.querySelector('#muse-cores3-board .actions a[href="#inventory"]') &&
+    document.querySelector('.muse-photo figcaption').textContent.includes('navarrerock')`));
   await stopEta();
   let stop = await serve({ syncedAt: new Date().toISOString(), parts: [base, { ...base, id: 'x" onmouseover="alert(1)', name: '주입' }] });
   await go('#inventory', true);
@@ -926,6 +931,63 @@ try {
   check('Muse Gadgets 한글 자막 딥링크 새로고침과 앱 플래시 범위 표시', await evaluate(`
     document.activeElement.id === 'muse-cores3-korean' &&
     document.activeElement.textContent.includes('0x20000~0x390FFF')`));
+  await go('#muse-cores3/flow');
+  check('Muse Gadgets 통신 구조 딥링크의 초점과 텍스트 요약', await evaluate(`
+    document.activeElement.id === 'muse-cores3-flow' && document.querySelectorAll('#muse-flow-summary li').length === 4`));
+  for (const [width, mobile, layout] of [[1280, false, 'wide'], [941, false, 'wide'], [940, false, 'tall'], [390, true, 'tall'], [320, true, 'tall']]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile });
+    const result = await evaluate(`(async () => {
+      await document.fonts.ready;
+      const visible = [...document.querySelectorAll('[data-muse-layout]')].filter(svg => svg.getBoundingClientRect().width > 0);
+      if (visible.length !== 1) return { count: visible.length };
+      const [svg] = visible, bounds = svg.getBoundingClientRect();
+      const contains = (outer, inner) => inner.left >= outer.left - .5 && inner.right <= outer.right + .5 &&
+        inner.top >= outer.top - .5 && inner.bottom <= outer.bottom + .5;
+      const labels = [...svg.querySelectorAll('text')].map(el => {
+        const rect = el.parentElement.querySelector(':scope > rect');
+        return { text: el.textContent, bounds: el.getBoundingClientRect(), container: rect?.getBoundingClientRect() || bounds,
+          size: parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a };
+      });
+      const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const [pc, usb] = [...svg.querySelectorAll('.muse-flow-usb rect')].map(rect => rect.getBoundingClientRect());
+      return { layout: svg.dataset.museLayout, named: svg.getAttribute('role') === 'img' && !!svg.getAttribute('aria-label'),
+        vertical: usb.top > pc.bottom, horizontal: usb.left > pc.right,
+        fits: bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+        min: Math.min(...labels.map(label => label.size)),
+        clipped: labels.filter(label => !contains(label.container, label.bounds)).map(label => label.text),
+        overlapping: labels.filter((label, i) => labels.slice(i + 1).some(other => overlap(label.bounds, other.bounds))).map(label => label.text) };
+    })()`);
+    check(`[${width}px] Muse 통신 SVG 방향·접근성·가로 폭·최소 글씨·라벨 배치`,
+      result.layout === layout && result.named && result.fits &&
+      (layout === 'tall' ? result.vertical : result.horizontal) && result.min >= 11 &&
+      !result.clipped.length && !result.overlapping.length, JSON.stringify(result));
+    if (width === 1280 || width === 320) {
+      await evaluate(`document.querySelector('#muse-cores3-flow').scrollIntoView()`);
+      await shot(`muse-flow-${width}`);
+    }
+  }
+  const musePhoto = `(() => {
+    const figure = document.querySelector('.muse-photo'), frame = figure.querySelector('.photo-frame');
+    const img = frame.querySelector('img'), caption = figure.querySelector('figcaption');
+    const { width, height } = frame.getBoundingClientRect();
+    return { width, height, src: img?.getAttribute('src'), loaded: img?.naturalWidth > 0, alt: img?.alt,
+      missing: frame.classList.contains('missing') && !img && frame.textContent === '사진 불러오기 실패',
+      credit: caption.textContent.includes('navarrerock') && !!caption.querySelector('a[href="assets/parts/m5-license.txt"]'),
+      fits: figure.getBoundingClientRect().right <= document.documentElement.clientWidth };
+  })()`;
+  await go('#muse-cores3/board', true);
+  await until('Muse 내장 데이터 제품 사진 로드', `${musePhoto}.loaded`);
+  const boardPhoto = await evaluate(musePhoto);
+  check('Muse 제품 사진은 내장 데이터에서 로컬 WebP·대체 텍스트·출처를 표시',
+    boardPhoto.src === 'assets/parts/m5-cores3-se.webp' && boardPhoto.alt?.includes('CoreS3 SE') && boardPhoto.credit && boardPhoto.fits);
+  // 읽을 수 있지만 디코딩할 수 없는 응답으로 브라우저의 img 오류 이벤트를 발생시킨다.
+  await evaluate(`document.querySelector('.muse-photo img').src = 'assets/parts/m5-license.txt'`);
+  await until('Muse 제품 사진의 오류 대체 표시', `${musePhoto}.missing`);
+  const missingPhoto = await evaluate(musePhoto);
+  check('Muse 제품 이미지 로드 실패 시 프레임 크기와 출처 유지', missingPhoto.credit && missingPhoto.fits &&
+    missingPhoto.width === boardPhoto.width && missingPhoto.height === boardPhoto.height);
+  await shot('muse-photo-fallback-320');
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: true });
   await go('#openglass', true);
   await shot('mobile-320-openglass');
   await evaluate(`document.querySelector('.openglass a[href="#openglass/photo"]').click()`);

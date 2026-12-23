@@ -266,7 +266,8 @@ ${shipping.length ? `
     if (!frame) return;
     frame.classList.add('missing');
     frame.textContent = '사진 불러오기 실패';
-    frame.nextElementSibling?.remove();
+    const label = frame.nextElementSibling;
+    if (label?.matches('.photo-label')) label.remove();
   }, true);
   const inv = { q: '', status: '', cat: '', quest: '' };
   function inventory(sub) {
@@ -691,8 +692,9 @@ ${LESSONS.map((l, i) => `
     return pageHead(menu('openglass'), '평소 쓰는 안경에 XIAO ESP32-S3 Sense를 달아 눈앞을 찍습니다. 사진을 보고 AI가 답하면 iPhone에 연결한 이어폰으로 한국어 답을 듣습니다.') + window.openGlassChallenge(ext, stepTodo);
   }
   function museCores3() {
+    const id = 'm5-cores3-se';
     return pageHead(menu('muse-cores3'), '2026년 12월 24일, 공방의 CoreS3 SE에 Muse를 설치했습니다. 앱과 페어링한 뒤 연결 설정을 보존하며 한글 자막을 고쳤습니다.') +
-      window.museCores3Challenge(ext, Boolean(partById('m5-cores3-se')));
+      window.museCores3Challenge(ext, Boolean(partById(id)), photos.get(id));
   }
   const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot, m5stack, openglass, 'muse-cores3': museCores3 };
   const main = $('#main');

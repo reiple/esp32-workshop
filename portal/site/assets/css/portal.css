@@ -697,6 +697,29 @@ main[data-page="robot"] { max-width: 920px; }
 .muse-cores3 p + p, .muse-cores3 li + li { margin-top: 8px; }
 .muse-cores3 h3 { margin: 16px 0 8px; }
 .muse-cores3 ul, .muse-cores3 ol { margin: 8px 0; padding-left: 24px; }
+.muse-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 304px); gap: 24px; align-items: start; }
+.muse-photo { display: grid; gap: 8px; width: min(100%, 304px); margin: 0 auto; }
+.muse-photo .photo-frame { width: 100%; }
+.muse-flow-diagram { margin: 16px 0 8px; background: var(--bg); }
+.muse-flow-diagram svg { display: block; width: 100%; max-width: 992px; height: auto; margin: auto; font: 16px var(--body); }
+.muse-flow-diagram svg[data-muse-layout="tall"] { display: none; max-width: 360px; }
+.muse-flow-diagram text { fill: var(--text); }
+.muse-flow-diagram .muse-flow-heading { fill: var(--flow); font-size: 18px; font-weight: 700; }
+.muse-flow-diagram rect { fill: var(--panel2); stroke: var(--flow, var(--line)); stroke-width: 2; }
+.muse-flow-diagram path { fill: none; stroke: var(--flow); stroke-width: 2; }
+.muse-flow-diagram marker path { fill: var(--muted); stroke: none; }
+.muse-flow-usb { --flow: var(--gold); }
+.muse-flow-ble { --flow: var(--violet); }
+.muse-flow-wifi { --flow: var(--mint); }
+.muse-flow-option rect { stroke: var(--dim); stroke-dasharray: 4 4; }
+.muse-flow-option text { font-size: 14px; }
+@media (max-width: 940px) {
+  .muse-flow-diagram svg[data-muse-layout="wide"] { display: none; }
+  .muse-flow-diagram svg[data-muse-layout="tall"] { display: block; }
+}
+@media (max-width: 740px) {
+  .muse-board { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
 
 /* ---------- M5Stack 도전 (CHALLENGE 02) ---------- */
 .m5stack { display: flex; flex-direction: column; gap: 24px; }
