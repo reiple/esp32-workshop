@@ -49,10 +49,36 @@ async function evaluate(expr) {
   return r.result.value;
 }
 const listeners = [];
+// 조건이 참이 될 때까지 기다린다. 시간 안에 안 되면 무엇을 기다렸는지와 화면 상태를 남기고 실패한다 (다시 불러오거나 건너뛰지 않는다)
+async function until(what, expr, ms = 15000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    let ok = false;
+    try { ok = await evaluate(expr); }
+    catch (e) { if (!/context|navigated/i.test(e.message)) throw e; }  // 문서가 바뀌는 순간에만 나는 오류
+    if (ok) return;
+    if (Date.now() > end) throw new Error(`${ms}ms 안에 준비되지 않음: ${what} · 화면 ${await evaluate(`location.hash + ' / ' + document.querySelector('#main')?.dataset.page + ' ' + document.querySelector('#main')?.dataset.hash + ' / ' + document.readyState`)}`);
+    await sleep(50);
+  }
+}
+// 앱은 주소를 끝까지 그린 뒤 #main 의 data-hash 에 그 주소 전체를 적는다. 화면 이름만 보면 #robot/supermini 를 #robot/model 로 착각한다.
+// 앱은 부품·갤러리 데이터를 받은 뒤에야 첫 화면을 그린다. 고정 시간을 자면 느린 서버에서 빈 화면을 검사하게 되므로 그려진 것을 확인하고 넘어간다
+// same: 이미 그 주소라 다시 그리지 않는 경우 (필터·상세 창 닫기는 다시 그리지 않고 주소만 바꾼다)
+const drawn = (hash, same = false) => `(() => { const m = document.querySelector('#main'); return !window.__beforeReload && document.readyState === 'complete' &&
+  m?.dataset.page === ${JSON.stringify(hash.replace(/^#/, '').split('/')[0])} && (${same} || m.dataset.hash === ${JSON.stringify(hash)}) && !!m.querySelector('h1') && !!document.querySelector('#footer-meta').textContent.trim(); })()`;
+async function reloadPage(hash) {
+  await evaluate('window.__beforeReload = true');  // 새 문서에는 없는 표시: 옛 화면을 새 화면으로 착각하지 않게 한다
+  await send('Page.reload', { ignoreCache: true });
+  await until('새로고침한 ' + hash, drawn(hash));
+  await sleep(250);  // 그린 뒤의 스크롤·초점·애니메이션 한 박자
+}
 async function go(hash, reload = false) {
   // 해시만 다른 주소로 navigate 하면 문서를 다시 불러오지 않으므로, 주소를 바꾼 뒤 강제로 새로고침한다
-  if (reload) { await send('Page.navigate', { url: BASE + '/' + hash }); await sleep(300); await send('Page.reload', { ignoreCache: true }); await sleep(900); }
-  else { await evaluate(`location.hash = ${JSON.stringify(hash)}`); await sleep(250); }
+  if (reload) { await send('Page.navigate', { url: BASE + '/' + hash }); await reloadPage(hash); }
+  else {
+    const same = await evaluate(`(() => { const same = location.hash === ${JSON.stringify(hash)}; location.hash = ${JSON.stringify(hash)}; return same; })()`);
+    await until('이동한 ' + hash, drawn(hash, same)); await sleep(250);
+  }
 }
 async function shot(name, captureBeyondViewport = true) {
   if (!SHOTS) return;
@@ -157,6 +183,7 @@ try {
     await go('#robot', true);
     check('첫번째 로봇 배선표', await evaluate(`document.querySelectorAll('#robot-wire tbody tr').length === 7`));
     await go('#robot/model');
+    await until('로봇 모델 사진 내려받기', `[...document.querySelectorAll('#robot-model figure img')].every(i => i.complete)`);
     check('로봇 모델 사진', await evaluate(`[...document.querySelectorAll('#robot-model figure img')].filter(i => i.naturalWidth > 0).length === 6`));
     check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
     throw Object.assign(new Error('done'), { done: true });
@@ -188,8 +215,12 @@ try {
 
   // 호스트 OS의 '애니메이션 끄기' 설정에 영향받지 않도록 기본 경로 테스트는 no-preference로 고정한다
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  // 도트 글꼴은 12px 의 배수에서만 획이 고르다
+  const blurry = `[...new Set([...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()))
+    .map(e => [e, getComputedStyle(e)]).filter(([, s]) => s.fontFamily.startsWith('Galmuri') && ![12, 24, 36, 48].includes(parseFloat(s.fontSize)))
+    .map(([e, s]) => (e.className || e.tagName) + ' ' + s.fontSize))].join(', ')`;
   const routes = ['home', 'quests', 'inventory', 'people', 'pinout', 'guides', 'roadmap', 'log', 'links', 'gallery', 'robot', 'm5stack', 'openglass'];
-  for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['mobile', 390, 844, true]]) {
+  for (const [label, w, h, mobile] of [['desktop', 1280, 900, false], ['tablet', 768, 1024, false], ['mobile', 390, 844, true]]) {
     await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
     await go('#home', true);
     for (const r of routes) {
@@ -199,6 +230,8 @@ try {
         blankCanvas: [...document.querySelectorAll('canvas')].filter(c => c.width === 300 && c.height === 150).length })`);
       check(`[${label}] #${r} 렌더링 (h1=${s.h1})`, !!s.h1 && s.cur === r, JSON.stringify(s));
       check(`[${label}] #${r} 가로 넘침 없음`, s.overflow <= 0, `넘침 ${s.overflow}px`);
+      const off = await evaluate(blurry);
+      check(`[${label}] #${r} 도트 글꼴은 12·24·36·48px 만`, !off, off);
       check(`[${label}] #${r} 캔버스 모두 그림`, s.blankCanvas === 0, `빈 캔버스 ${s.blankCanvas}개`);
       if (r === 'home') check(`[${label}] 픽셀 글꼴 로드`, s.fontsOk);
       await shot(`${label}-${r}`);
@@ -729,8 +762,7 @@ try {
     return gold.length === 1 && gold[0].hostname === 'shop.m5stack.com' && new Set(urls).size === urls.length && d.querySelector('.photo-info').textContent.includes('navarrerock');
   })()`));
   // 모달이 열린 상태에서 새로고침해도 동일 부품 모달이 다시 열리고 해시 유지
-  await send('Page.reload', { ignoreCache: true });
-  await sleep(900);
+  await reloadPage('#inventory/item-m5-cores3-se');
   check('부품 상세 딥링크 새로고침 시 동일 모달 재오픈 및 해시 유지',
     await evaluate(`location.hash === '#inventory/item-m5-cores3-se' && document.querySelector('#item-dialog')?.open && document.querySelector('#item-title')?.textContent === 'M5Stack CoreS3 SE'`));
   // 모달 닫힘 시 해시를 #inventory 로 정규화
@@ -867,15 +899,39 @@ try {
   await go('#robot', true);
   await go('#robot/wire');
   check('배선 바로가기 초점', await evaluate(`document.activeElement.id === 'robot-wire'`));
+  // 같은 화면의 다른 하위 주소를 아직 안 그린 것으로 구분하는지: 준비 판정 자체를 확인한다
   await go('#robot/supermini');
+  check('준비 판정: #robot/supermini 를 그린 화면은 #robot/model·#robot 준비로 보지 않음', await evaluate(drawn('#robot/supermini')) === true && await evaluate(drawn('#robot/model')) === false && await evaluate(drawn('#robot')) === false);
   const c3MobileFocus = await evaluate(`document.activeElement.id === 'robot-supermini' && document.documentElement.scrollWidth <= innerWidth`);
-  const c3Small = await evaluate(`(() => {
-    const root = document.querySelector('#robot-supermini'), top = s => root.querySelector(s).getBoundingClientRect().top;
-    const sizes = [...root.querySelectorAll('.c3-stage [data-c3-wires="def"] text, .c3-stage text[font-size="9"], .c3-stage text[font-size="10"]')]
-      .map(t => parseFloat(getComputedStyle(t).fontSize) * t.ownerSVGElement.getBoundingClientRect().width / t.ownerSVGElement.viewBox.baseVal.width);
-    return { tableFirst: top('.c3-table') < top('.c3-stage'), count: sizes.length, min: Math.min(...sizes) };
-  })()`);
-  check('모바일 C3 배선도: 배선표 먼저 · 핀 글씨 11px 이상', c3Small.tableFirst && c3Small.count > 0 && c3Small.min >= 11, JSON.stringify(c3Small));
+  check('모바일 C3 배선도: 배선표가 그림보다 먼저', await evaluate(`(() => { const top = s => document.querySelector('#robot-supermini ' + s).getBoundingClientRect().top; return top('.c3-table') < top('.c3-stage'); })()`));
+  // 화면에 실제로 보이는 그림을 표와 대조한다: 폭마다 그림은 하나, 두 모드 모두 선의 양 끝 핀·색이 표와 같고, 글씨 11px 이상, 옆으로 밀 필요 없음
+  // 데스크톱은 스크롤 막대만큼 더 좁다. 320px 와 배치가 바뀌는 680·681, 981, 1040·1041px 를 함께 본다
+  for (const [width, layout, mobile] of [[1440, 'wide'], [1041, 'wide'], [1040, 'wide'], [981, 'wide'], [768, 'wide'], [681, 'wide'], [680, 'tall'], [390, 'tall', true], [320, 'tall', true], [320, 'tall']]) {
+    const at = width + (mobile ? ' 모바일' : '');
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: !!mobile });
+    await sleep(200);
+    for (const mode of ['def', 'alt']) {
+      await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="${mode}"]').click()`);
+      const d = await evaluate(`(() => {
+        const root = document.querySelector('#robot-supermini'), svgs = [...root.querySelectorAll('.c3-stage svg')].filter(s => s.getClientRects().length), svg = svgs[0];
+        const pads = [...svg.querySelectorAll('[data-pad]')].map(g => ({ where: g.dataset.pad, id: g.querySelector('text').textContent, x: +g.querySelector('circle').getAttribute('cx'), y: +g.querySelector('circle').getAttribute('cy') }));
+        const at = (p, oled) => pads.find(q => (q.where === 'oled') === oled && Math.hypot(q.x - p.x, q.y - p.y) < .5);
+        const rgb = c => { const e = document.createElement('i'); e.style.color = c; root.append(e); const v = getComputedStyle(e).color; e.remove(); return v; };
+        const drawn = [...svg.querySelectorAll('.c3-wire')].filter(w => w.getClientRects().length).map(w => { const l = w.querySelector('.c3-line'), a = at(l.getPointAtLength(0), true), b = at(l.getPointAtLength(l.getTotalLength()), false);
+          return [w.dataset.wire, a?.id, b?.id, b?.where, rgb(l.getAttribute('stroke'))].join('|'); }).sort();
+        const table = [...root.querySelectorAll('[data-c3-tbody] tr')].map(tr => { const c = tr.cells; return [tr.dataset.wire, c[1].textContent.trim(), c[2].textContent.trim().replace(/^GPIO /, '').replace(/ \\(.*/, ''),
+          c[3].textContent.includes('위쪽 줄') ? 'top' : 'bottom', getComputedStyle(c[0].querySelector('.c3-swatch-dot')).backgroundColor].join('|'); }).sort();
+        const px = [...root.querySelectorAll('svg text')].filter(t => t.getClientRects().length).map(t => parseFloat(getComputedStyle(t).fontSize) * t.ownerSVGElement.getBoundingClientRect().width / t.ownerSVGElement.viewBox.baseVal.width);
+        const fits = e => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth;
+        return { layouts: svgs.map(s => s.dataset.c3Layout).join(), drawn, table, texts: px.length, min: Math.min(...px), fits: fits(root.querySelector('.c3-stage')) && fits(root.querySelector('.c3-flip')) };
+      })()`);
+      check(`[${at}] C3 그림(${mode === 'def' ? '기본 8/9' : '대체 4/5'}) = 배선표: 네 선의 핀·줄·색`, d.layouts === layout && d.drawn.length === 4 && d.drawn.join() === d.table.join(), JSON.stringify(d));
+      check(`[${at}] C3 그림·뒤집기 도식(${mode}) 글씨 11px 이상, 가로로 밀지 않음`, d.texts > 40 && d.min >= 11 && d.fits, JSON.stringify({ min: d.min, texts: d.texts, fits: d.fits }));
+    }
+    await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="def"]').click()`);
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(200);
   // 화면 순서, Tab 순서, 문서(읽기) 순서가 같은지 실제 Tab 키로 확인한다
   const c3Order = async () => {
     await evaluate(`document.querySelector('#robot-supermini [data-c3-mode="alt"]').focus()`);
@@ -903,6 +959,59 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: true });
   await sleep(200);
   check('C3 배선표가 자리를 옮겨도 초점 유지', await evaluate(`document.activeElement?.dataset.wire === 'sda'`));
+  // 초점 행이 680px 경계를 넘어도 고정 헤더 아래 화면 안에 남는다. 직접 다른 곳으로 스크롤했으면 끌고 오지 않는다
+  const rowSeen = () => evaluate(`(() => { const e = document.activeElement, r = e.getBoundingClientRect(), h = document.querySelector('.top'), top = getComputedStyle(h).position === 'sticky' ? h.getBoundingClientRect().bottom : 0;
+    return { wire: e.dataset.wire, top: Math.round(r.top), bottom: Math.round(r.bottom), header: Math.round(top), ok: r.top >= top && r.bottom <= innerHeight }; })()`);
+  const resize = async width => { await send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false }); await sleep(400); };
+  for (const wire of ['gnd', 'sck']) {
+    await resize(700);
+    await evaluate(`(() => { const r = document.querySelector('#robot-supermini tr[data-wire="${wire}"]'); document.activeElement.blur(); r.focus(); r.scrollIntoView({ block: 'center' }); })()`);
+    await sleep(400);
+    for (const width of [660, 700, 390, 1280]) {
+      await resize(width);
+      const seen = await rowSeen();
+      check(`C3 배선표 ${wire} 행: 폭 ${width}px 로 바뀌어도 초점 행이 화면 안`, seen.wire === wire && seen.ok, JSON.stringify(seen));
+    }
+  }
+  // 마우스 휠은 실제 입력으로 보낸다 (scrollTo 는 사용자의 입력이 아니다)
+  const wheelTop = async () => { for (let i = 0; i < 30 && await evaluate('scrollY') > 0; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 400, deltaX: 0, deltaY: -1500 }); await sleep(16); } };
+  const quick = async width => { await send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false }); await sleep(30); };
+  const readRow = async width => { await resize(width); await evaluate(`(() => { const r = document.querySelector('#robot-supermini tr[data-wire="sck"]'); document.activeElement.blur(); r.focus(); r.scrollIntoView({ block: 'center', behavior: 'instant' }); })()`); await sleep(400); };
+  for (const [from, near, ...rest] of [[700, 690, 680, 690, 680], [660, 670, 681, 670, 681]]) {
+    await readRow(from);
+    await quick(near);   // 폭을 바꾼 직후(250ms 안) 곧바로 휠로 맨 위까지
+    await wheelTop();
+    const before = await evaluate('scrollY');
+    const ys = [];
+    for (const width of rest) { await quick(width); ys.push(await evaluate('scrollY')); }
+    await sleep(400); ys.push(await evaluate('scrollY'));
+    check(`C3 배선표: ${from}→${near}px 직후 휠로 떠나면 경계를 연달아 넘어도(${rest.join('→')}) 그 자리 유지`, before === 0 && ys.every(y => y === 0) && await evaluate(`document.activeElement?.dataset.wire === 'sck'`), JSON.stringify({ before, ys }));
+    // 떠나지 않았으면 같은 연속 리사이즈에서도 읽던 행을 따라간다
+    await readRow(from);
+    for (const width of [near, ...rest]) await quick(width);
+    await sleep(400);
+    const seen = await rowSeen();
+    check(`C3 배선표: 휠 없이 ${[from, near, ...rest].join('→')}px 로 연달아 바꾸면 초점 행이 화면 안`, seen.wire === 'sck' && seen.ok, JSON.stringify(seen));
+  }
+  // 조금 굴려 행이 아직 보이면 떠난 것이 아니다: 굴린 직후 경계를 넘어도 행을 따라간다
+  for (const path of [[700, 680], [660, 681], [700, 690, 680], [660, 670, 681]]) for (const deltaY of [-45, 45]) {
+    await readRow(path[0]);
+    for (const width of path.slice(1, -1)) await quick(width);
+    const y = await evaluate('scrollY');
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 400, deltaX: 0, deltaY });
+    await sleep(60);
+    const moved = await evaluate('scrollY') - y, still = await rowSeen();
+    await resize(path.at(-1));
+    const seen = await rowSeen();
+    check(`C3 배선표: 휠 ${deltaY}px 뒤 행이 보이는 채로 ${path.join('→')}px 로 넘으면 초점 행이 화면 안`, moved * deltaY > 0 && still.ok && seen.wire === 'sck' && seen.ok, JSON.stringify({ moved, still, seen }));
+  }
+  await readRow(700);
+  await wheelTop();
+  await sleep(400);
+  await resize(660);
+  check('C3 배선표를 떠나 직접 스크롤한 뒤에는 폭이 바뀌어도 화면을 되돌리지 않음', await evaluate(`scrollY < 200 && document.activeElement?.dataset.wire === 'sck'`), String(await evaluate('scrollY')));
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: true });
+  await sleep(200);
   const c3CodeScroll = await evaluate(`(() => {
     const pre = document.querySelector('#robot-supermini-code pre');
     pre.scrollLeft = 40;
@@ -936,6 +1045,20 @@ try {
   await go('#pinout', true);
   check('배선도: 사용 핀 표시 (I2C 2 · SPI 5 · 터치 1)', await evaluate(`document.querySelectorAll('.pin .pin-use').length`) === 8);
   check('배선도: 플래시 핀 6개 금지 표시', await evaluate(`document.querySelectorAll('.pin.f-danger').length`) === 6);
+
+  check('배선도: 주의 표시는 터치 배선 색과 다르고 글자(!)로도 구분', await evaluate(`(() => {
+    const bg = e => getComputedStyle(e).backgroundColor, gold = bg(document.querySelector('.pin.c-gold .pin-use'));
+    const warn = [...document.querySelectorAll('.pin-flag')].filter(e => e.textContent.trim() === '!');
+    return warn.length > 5 && warn.every(e => bg(e) !== gold) && [...document.querySelectorAll('.legend')].some(l => l.textContent.includes('주의'));
+  })()`));
+  for (const width of [1280, 768, 390]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await sleep(200);
+    const p = await evaluate(`(() => { const y = e => e.getBoundingClientRect().top, sides = [...document.querySelectorAll('.pinmap .pin-side')];
+      return { first: y(document.querySelector('main table')) < y(document.querySelector('.pinmap')) && !!(document.querySelector('main table').compareDocumentPosition(document.querySelector('.pinmap')) & 4),
+        sides: sides.filter(e => e.getClientRects().length).map(e => e.firstChild.textContent.trim()).join() }; })()`);
+    check(`[${width}] 배선도: 쓰는 핀 표가 핀맵보다 먼저${width <= 860 ? ', 왼쪽·오른쪽 줄 제목' : ''}`, p.first && (width > 860 || p.sides === '왼쪽 줄,오른쪽 줄'), JSON.stringify(p));
+  }
 
   check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
 } catch (e) {

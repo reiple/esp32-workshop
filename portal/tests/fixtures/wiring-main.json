@@ -1,0 +1,208 @@
+{
+ "note": "main 7c4373f 의 배선 데이터. 그림이나 표가 달라지면 테스트가 실패한다. 실제 배선이 바뀔 때만 함께 고친다",
+ "top": [
+  "21",
+  "20",
+  "10",
+  "9 (SCL)",
+  "8 (SDA)",
+  "7",
+  "6",
+  "5"
+ ],
+ "bottom": [
+  "0",
+  "1",
+  "2",
+  "3",
+  "4",
+  "3V3",
+  "GND",
+  "5V"
+ ],
+ "modes": {
+  "def": [
+   {
+    "wire": "gnd",
+    "colorName": "검은색",
+    "swatch": "#1e293b",
+    "oled": "GND",
+    "pin": "GND",
+    "pos": "<strong>아래쪽 줄</strong> · 오른쪽 USB-C 끝에서 2번째"
+   },
+   {
+    "wire": "vdd",
+    "colorName": "빨간색",
+    "swatch": "#ef4444",
+    "oled": "VDD",
+    "pin": "3V3",
+    "pos": "<strong>아래쪽 줄</strong> · 오른쪽 USB-C 끝에서 3번째"
+   },
+   {
+    "wire": "sda",
+    "colorName": "파란색",
+    "swatch": "#3b82f6",
+    "oled": "SDA",
+    "pin": "GPIO 8 (SDA)",
+    "pos": "<strong>위쪽 줄</strong> · 오른쪽 USB-C 끝에서 4번째"
+   },
+   {
+    "wire": "sck",
+    "colorName": "노란색",
+    "swatch": "#eab308",
+    "oled": "SCK",
+    "pin": "GPIO 9 (SCL)",
+    "pos": "<strong>위쪽 줄</strong> · 오른쪽 USB-C 끝에서 5번째"
+   }
+  ],
+  "alt": [
+   {
+    "wire": "gnd",
+    "colorName": "검은색",
+    "swatch": "#1e293b",
+    "oled": "GND",
+    "pin": "GND",
+    "pos": "<strong>아래쪽 줄</strong> · 오른쪽 USB-C 끝에서 2번째"
+   },
+   {
+    "wire": "vdd",
+    "colorName": "빨간색",
+    "swatch": "#ef4444",
+    "oled": "VDD",
+    "pin": "3V3",
+    "pos": "<strong>아래쪽 줄</strong> · 오른쪽 USB-C 끝에서 3번째"
+   },
+   {
+    "wire": "sda",
+    "colorName": "파란색",
+    "swatch": "#3b82f6",
+    "oled": "SDA",
+    "pin": "GPIO 4",
+    "pos": "<strong>아래쪽 줄</strong> · 오른쪽 USB-C 끝에서 4번째 (<code>Wire.begin(4, 5)</code>)"
+   },
+   {
+    "wire": "sck",
+    "colorName": "노란색",
+    "swatch": "#eab308",
+    "oled": "SCK",
+    "pin": "GPIO 5",
+    "pos": "<strong>위쪽 줄</strong> · 오른쪽 USB-C 끝에서 1번째 (<code>Wire.begin(4, 5)</code>)"
+   }
+  ]
+ },
+ "snippet": "#include <Wire.h>\n#include <Adafruit_GFX.h>\n#include <Adafruit_SSD1306.h>\n\nAdafruit_SSD1306 oled(128, 64, &Wire, -1);\n\nvoid setup() {\n  Serial.begin(115200);\n\n  // (A) 기본 I2C 핀 (HW-466AB 핀맵 기준: SDA = GPIO 8, SCL = GPIO 9)\n  Wire.begin();\n\n  // (B) 대체 I2C 핀 (내장 LED GPIO 8 · BOOT GPIO 9 간섭 회피: SDA = GPIO 4, SCL = GPIO 5)\n  // 위 Wire.begin(); 대신 아래 한 줄을 사용하세요.\n  // Wire.begin(4, 5);\n\n  if (!oled.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {\n    Serial.println(\"OLED ERROR\");\n    while (true) delay(1000);\n  }\n}",
+ "devkit": [
+  {
+   "id": "i2c",
+   "name": "OLED 4핀 · I2C",
+   "color": "mint",
+   "links": [
+    [
+     "VCC",
+     "3V3"
+    ],
+    [
+     "GND",
+     "GND"
+    ],
+    [
+     "SCL",
+     "GPIO22"
+    ],
+    [
+     "SDA",
+     "GPIO21"
+    ]
+   ]
+  },
+  {
+   "id": "spi",
+   "name": "OLED 7핀 · SPI",
+   "color": "violet",
+   "links": [
+    [
+     "D0 (CLK)",
+     "GPIO18"
+    ],
+    [
+     "D1 (MOSI)",
+     "GPIO23"
+    ],
+    [
+     "RES",
+     "GPIO17"
+    ],
+    [
+     "DC",
+     "GPIO16"
+    ],
+    [
+     "CS",
+     "GPIO5"
+    ]
+   ],
+   "note": "전원 핀(VCC/GND) 규격은 모듈 인쇄를 확인"
+  },
+  {
+   "id": "touch",
+   "name": "TTP223 · 터치",
+   "color": "gold",
+   "links": [
+    [
+     "VCC",
+     "3V3"
+    ],
+    [
+     "GND",
+     "GND"
+    ],
+    [
+     "I/O",
+     "GPIO4"
+    ]
+   ]
+  }
+ ],
+ "left": [
+  "3V3",
+  "EN",
+  "GPIO36|VP",
+  "GPIO39|VN",
+  "GPIO34",
+  "GPIO35",
+  "GPIO32",
+  "GPIO33",
+  "GPIO25",
+  "GPIO26",
+  "GPIO27",
+  "GPIO14",
+  "GPIO12",
+  "GND",
+  "GPIO13",
+  "GPIO9|D2",
+  "GPIO10|D3",
+  "GPIO11|CMD",
+  "5V"
+ ],
+ "right": [
+  "GND",
+  "GPIO23",
+  "GPIO22",
+  "GPIO1|TX",
+  "GPIO3|RX",
+  "GPIO21",
+  "GND",
+  "GPIO19",
+  "GPIO18",
+  "GPIO5",
+  "GPIO17",
+  "GPIO16",
+  "GPIO4",
+  "GPIO0",
+  "GPIO2",
+  "GPIO15",
+  "GPIO8|D1",
+  "GPIO7|D0",
+  "GPIO6|CLK"
+ ]
+}

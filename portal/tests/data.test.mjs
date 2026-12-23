@@ -254,3 +254,78 @@ test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아
     assert.ok(buf.length >= 10 * 1024 && buf.length <= 300 * 1024, `${name}: 파일 크기 범위 초과 (${buf.length} bytes)`);
   }
 });
+
+/* ---------- 배선 안전: 그림 = 배선표 = main 에서 확정한 배선 ---------- */
+const WIRING = JSON.parse(readFileSync(new URL('./fixtures/wiring-main.json', import.meta.url), 'utf8'));
+const plain = x => JSON.parse(JSON.stringify(x));
+const shortPin = p => p.replace(/^GPIO /, '').replace(/ \(.*/, '');
+function c3() {
+  const wctx = { window: {} }, src = read('assets/js/robot-wiring.js').replace(/\r\n/g, '\n');
+  vm.runInNewContext(src.replace('window.robotSuperMiniWiring =', 'window.c3 = { MODES, TOP_PINS, BOT_PINS, INIT_SNIPPET };\n  window.robotSuperMiniWiring ='), wctx);
+  assert.ok(wctx.window.c3, '배선 데이터를 읽지 못함');
+  return { data: plain(wctx.window.c3), html: wctx.window.robotSuperMiniWiring(String) };
+}
+function drawing(html, layout, mode) {
+  const svg = html.match(new RegExp(`<svg[^>]*data-c3-layout="${layout}"[\\s\\S]*?</svg>`))[0];
+  const pads = [...svg.matchAll(/<g data-pad="(\w+)"><circle cx="([\d.]+)" cy="([\d.]+)"[^>]*>(?:<rect[^>]*>)?<text[^>]*>([^<]+)<\/text>/g)]
+    .map(m => ({ where: m[1], x: +m[2], y: +m[3], id: m[4] }));
+  const layer = svg.split('data-c3-wires="' + mode + '"')[1].split('data-c3-wires="')[0];
+  const wires = [...layer.matchAll(/<g class="c3-wire" data-wire="(\w+)">[\s\S]*?class="c3-line" d="([^"]+)"[^>]*? stroke="(#\w+)"[\s\S]*?<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*><text[^>]*>([^<]+)<\/text><\/g>/g)]
+    .map(m => { const n = m[2].match(/[\d.]+/g).map(Number), points = []; for (let i = 0; i < n.length; i += 2) points.push([n[i], n[i + 1]]);
+      return { wire: m[1], points, color: m[3], label: m[8], box: { x: +m[4], y: +m[5], w: +m[6], h: +m[7] } }; });
+  return { pads, wires };
+}
+// 꺾은선 위의 점을 1px 간격으로 (둥근 모서리는 꼭짓점까지 간 것으로 넉넉하게 본다)
+const along = ps => ps.slice(1).flatMap((q, i) => { const p = ps[i], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1])));
+  return Array.from({ length: n + 1 }, (_, k) => [p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n]); });
+
+test('배선 데이터가 main 에서 확정한 값과 같다 (C3 두 모드 · DevKitC · 초기화 코드)', () => {
+  const { data } = c3(), app = read('assets/js/app.js');
+  assert.deepEqual(data.TOP_PINS, WIRING.top); assert.deepEqual(data.BOT_PINS, WIRING.bottom);
+  assert.deepEqual(Object.fromEntries(Object.entries(data.MODES).map(([k, m]) => [k, m.rows])), WIRING.modes);
+  assert.equal(data.INIT_SNIPPET, WIRING.snippet);
+  assert.deepEqual(plain(T.wiring), WIRING.devkit);
+  for (const [name, want] of [['LEFT', WIRING.left], ['RIGHT', WIRING.right]])
+    assert.deepEqual(plain(vm.runInNewContext(app.match(new RegExp(`const ${name} = (\\[[^\\]]*\\])`))[1])), want, `DevKitC ${name}`);
+});
+
+for (const layout of ['wide', 'tall']) for (const mode of ['def', 'alt']) {
+  test(`C3 그림(${layout}, ${mode}): 네 선이 배선표와 같은 핀·색으로 이어지고 다른 핀이나 이름표를 지나지 않는다`, () => {
+    const { pads, wires } = drawing(c3().html, layout, mode), rows = WIRING.modes[mode];
+    const of = where => pads.filter(p => p.where === where);
+    assert.deepEqual(of('oled').map(p => p.id), ['GND', 'VDD', 'SCK', 'SDA']);
+    // 앞면·안테나 왼쪽·USB-C 오른쪽: 왼쪽부터의 핀 순서와 위·아래 줄
+    assert.deepEqual(of('top').map(p => p.id), WIRING.top.map(shortPin));
+    assert.deepEqual(of('bottom').map(p => p.id), WIRING.bottom.map(shortPin));
+    for (const where of ['oled', 'top', 'bottom']) of(where).forEach((p, i, a) => assert.ok(!i || p.x > a[i - 1].x, `${where} 핀 순서`));
+    assert.ok(Math.max(...of('top').map(p => p.y)) < Math.min(...of('bottom').map(p => p.y)), '위쪽 줄이 위에 있다');
+
+    assert.deepEqual(wires.map(w => w.wire).sort(), rows.map(r => r.wire).sort(), '선은 표의 네 줄뿐');
+    for (const r of rows) {
+      const w = wires.find(x => x.wire === r.wire), a = w.points[0], b = w.points.at(-1);
+      const at = (p, list) => list.find(q => q.x === p[0] && q.y === p[1]);
+      const from = at(a, of('oled')), row = r.pos.includes('위쪽 줄') ? 'top' : 'bottom', to = at(b, of(row));
+      assert.equal(from?.id, r.oled, `${r.wire}: OLED 쪽 끝`);
+      assert.equal(to?.id, shortPin(r.pin), `${r.wire}: 보드 쪽 끝 (${row})`);
+      assert.equal(of(row).length - of(row).indexOf(to), +r.pos.match(/끝에서 (\d)번째/)[1], `${r.wire}: USB-C 끝에서 센 순서`);
+      assert.equal(w.color, r.swatch, `${r.wire}: 선 색`);
+      assert.ok(w.label.startsWith(r.oled) && w.label.replace('GPIO ', '').split('→')[1].trim().startsWith(shortPin(r.pin)), `${r.wire}: 이름표 ${w.label}`);
+      const line = along(w.points);
+      for (const p of pads) if (p !== from && p !== to)
+        assert.ok(line.every(([x, y]) => Math.hypot(x - p.x, y - p.y) > 9), `${r.wire} 선이 ${p.where} ${p.id} 핀을 지난다`);
+      for (const o of wires) if (o !== w)
+        assert.ok(line.every(([x, y]) => x < o.box.x - 4 || x > o.box.x + o.box.w + 4 || y < o.box.y - 4 || y > o.box.y + o.box.h + 4), `${r.wire} 선이 ${o.wire} 이름표를 가린다`);
+    }
+  });
+}
+
+test('C3 뒤집기 도식: 뒷면 → 앞면은 좌우만, 앞면 → 장착은 시계방향 90° 로 같은 핀 배열이다', () => {
+  const { html } = c3(), side = (step, s) => {
+    const svg = html.match(new RegExp(`<svg[^>]*data-flip="${step}"[\\s\\S]*?</svg>`))[0];
+    return [...svg.matchAll(new RegExp(`<text data-side="${s}"[^>]*>([^<]+)<`, 'g'))].map(m => ({ '3.3': '3V3', G: 'GND' }[m[1]] || m[1]));
+  };
+  const top = WIRING.top.map(shortPin), bottom = WIRING.bottom.map(shortPin);
+  assert.deepEqual(side('mount', 'top'), top); assert.deepEqual(side('mount', 'bottom'), bottom);
+  assert.deepEqual(side('front', 'left'), [...top].reverse()); assert.deepEqual(side('front', 'right'), [...bottom].reverse());
+  assert.deepEqual(side('back', 'left'), side('front', 'right')); assert.deepEqual(side('back', 'right'), side('front', 'left'));
+});
