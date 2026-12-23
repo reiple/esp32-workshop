@@ -12,6 +12,7 @@
     { id: 'robot', name: '첫번째 로봇', code: 'CHALLENGE 01', desc: '터치로 표정을 바꾸는 탁상 로봇' },
     { id: 'm5stack', name: 'M5Stack 도전', code: 'CHALLENGE 02', desc: 'CoreS3 SE 음성·터치 프로젝트 3선' },
     { id: 'openglass', name: 'OpenGlass AI 안경 클립', code: 'CHALLENGE 03', desc: '안경 옆 카메라로 찍고 iPhone 이어폰으로 답 듣기' },
+    { id: 'muse-cores3', name: 'CoreS3 SE Muse Gadgets', code: 'CHALLENGE 04', icon: 'm5stack', desc: '납땜 없이 설치하고 한국어 음성 입력과 한글 자막 확인' },
     { id: 'home', name: '작업실', desc: '오늘의 퀘스트와 공방 현황' },
     { id: 'quests', name: '퀘스트', desc: '프로젝트별 제작 단계와 준비물' },
     { id: 'inventory', name: '부품창고', desc: '보유 · 배송 대기 · 출력 요청 부품' },
@@ -28,7 +29,7 @@
   const NAV = [
     { group: 'workshop', name: '작업실', icon: 'home', items: ['home', 'inventory', 'pinout', 'log', 'links'] },
     { group: 'journal', name: '모험', icon: 'roadmap', items: ['quests', 'guides', 'roadmap'] },
-    { group: 'challenges', name: '도전 과제', icon: 'robot', items: ['robot', 'm5stack', 'openglass'] },
+    { group: 'challenges', name: '도전 과제', icon: 'robot', items: ['robot', 'm5stack', 'openglass', 'muse-cores3'] },
     { route: 'people' },
     { route: 'gallery' }
   ];
@@ -131,7 +132,7 @@
     <div class="tiles">
       ${NAV.find(n => n.group === 'challenges').items.map(menu).map(m => `
       <a class="tile panel" href="#${m.id}">
-        <canvas class="sprite" data-menu="${m.id}" aria-hidden="true"></canvas>
+        <canvas class="sprite" data-menu="${m.icon || m.id}" aria-hidden="true"></canvas>
         <span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small></span>
       </a>`).join('')}
     </div>
@@ -689,7 +690,11 @@ ${LESSONS.map((l, i) => `
   function openglass() {
     return pageHead(menu('openglass'), '평소 쓰는 안경에 XIAO ESP32-S3 Sense를 달아 눈앞을 찍습니다. 사진을 보고 AI가 답하면 iPhone에 연결한 이어폰으로 한국어 답을 듣습니다.') + window.openGlassChallenge(ext, stepTodo);
   }
-  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot, m5stack, openglass };
+  function museCores3() {
+    return pageHead(menu('muse-cores3'), '2026년 12월 24일, 공방의 CoreS3 SE에 Muse를 설치했습니다. 앱과 페어링한 뒤 연결 설정을 보존하며 한글 자막을 고쳤습니다.') +
+      window.museCores3Challenge(ext, Boolean(partById('m5-cores3-se')));
+  }
+  const PAGES = { home, quests, inventory, people, pinout, guides, roadmap, log, links, gallery, robot, m5stack, openglass, 'muse-cores3': museCores3 };
   const main = $('#main');
 
   function hydrate(root = document) {
@@ -738,6 +743,7 @@ ${LESSONS.map((l, i) => `
     const target = id === 'robot' && sub ? $('#robot-' + CSS.escape(sub))
       : id === 'm5stack' && sub ? $('#m5stack-' + CSS.escape(sub))
       : id === 'openglass' && sub ? $('#openglass-' + CSS.escape(sub))
+      : id === 'muse-cores3' && sub ? $('#muse-cores3-' + CSS.escape(sub))
       : id === 'quests' && sub ? $('#quest-' + CSS.escape(sub))
       : id === 'guides' && sub ? $('#lesson-' + CSS.escape(sub))
       : id === 'people' && sub ? $('#person-' + CSS.escape(sub))
@@ -756,7 +762,7 @@ ${LESSONS.map((l, i) => `
   }
 
   function buildNav() {
-    const link = (id, cls = '') => `<a class="${cls}" href="#${id}" data-route="${id}"><canvas class="sprite" data-menu="${id}" aria-hidden="true"></canvas><span>${esc(navLabel(id))}</span></a>`;
+    const link = (id, cls = '') => `<a class="${cls}" href="#${id}" data-route="${id}"><canvas class="sprite" data-menu="${menu(id).icon || id}" aria-hidden="true"></canvas><span>${esc(navLabel(id))}</span></a>`;
     $('#nav').innerHTML = `<ul class="nav-top">${NAV.map(n => n.route ? `<li>${link(n.route, 'top-link')}</li>` : `
 <li class="nav-group">
   <button type="button" class="top-link" aria-expanded="false" aria-controls="sub-${n.group}"><canvas class="sprite" data-menu="${n.icon}" aria-hidden="true"></canvas><span>${esc(n.name)}</span><span class="caret" aria-hidden="true">▾</span></button>

@@ -690,6 +690,14 @@ main[data-page="robot"] { max-width: 920px; }
 .openglass pre code { padding: 0; }
 .openglass .fine { margin-inline: 0; }
 
+/* ---------- CoreS3 SE Muse Gadgets ---------- */
+.muse-cores3 { display: grid; gap: 16px; }
+.muse-cores3 .panel { min-width: 0; scroll-margin-top: 8px; }
+.muse-cores3 nav.actions { display: flex; margin: 4px; }
+.muse-cores3 p + p, .muse-cores3 li + li { margin-top: 8px; }
+.muse-cores3 h3 { margin: 16px 0 8px; }
+.muse-cores3 ul, .muse-cores3 ol { margin: 8px 0; padding-left: 24px; }
+
 /* ---------- M5Stack 도전 (CHALLENGE 02) ---------- */
 .m5stack { display: flex; flex-direction: column; gap: 24px; }
 .m5-board { scroll-margin-top: 90px; }

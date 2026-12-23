@@ -259,6 +259,22 @@ test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아
 const WIRING = JSON.parse(readFileSync(new URL('./fixtures/wiring-main.json', import.meta.url), 'utf8'));
 const plain = x => JSON.parse(JSON.stringify(x));
 const shortPin = p => p.replace(/^GPIO /, '').replace(/ \(.*/, '');
+test('Muse Gadgets 단계 링크와 부품 상세 경로가 유효하다', () => {
+  const context = { window: {} };
+  vm.runInNewContext(read('assets/js/muse-cores3.js'), context);
+  const render = context.window.museCores3Challenge;
+  const ext = (url, label) => `<a href="${url}">${label}</a>`;
+  const html = render(ext, true);
+  const sections = [...html.matchAll(/<section [^>]*id="muse-cores3-([a-z]+)"/g)].map(m => m[1]);
+  const links = [...html.matchAll(/href="#muse-cores3\/([a-z]+)"/g)].map(m => m[1]);
+  assert.deepEqual(sections, ['board', 'connect', 'install', 'pair', 'korean', 'extend']);
+  assert.deepEqual(links, sections);
+  assert.match(html, /href="#inventory\/item-m5-cores3-se"/);
+  assert.match(render(ext, false), /href="#inventory"/);
+  assert.match(html, /&gt;sdk_token=mgst_\.\.\./);
+  assert.doesNotMatch(html, /mgst_[a-zA-Z0-9]+/);
+});
+
 function c3() {
   const wctx = { window: {} }, src = read('assets/js/robot-wiring.js').replace(/\r\n/g, '\n');
   vm.runInNewContext(src.replace('window.robotSuperMiniWiring =', 'window.c3 = { MODES, TOP_PINS, BOT_PINS, INIT_SNIPPET };\n  window.robotSuperMiniWiring ='), wctx);
