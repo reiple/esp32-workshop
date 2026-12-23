@@ -207,14 +207,28 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
       credit: ext('https://github.com/navarrerock/MeteoStation/blob/264c090d79b97caec62a4201ccfe0cd2bb9de217/images/2.jpg', 'navarrerock') +
         ' · ' + ext('assets/parts/m5-license.txt', 'MIT') + ' · 자르기' }]
   ]);
+  const pageLabel = photo => photo.pageLabel || (photo.thumbnail ? photo.thumbnail + ' 원본 보기' : '제품 보기');
+  // 상세 창 아래쪽 버튼. 갈 곳이 사진 설명의 페이지뿐이면 그 링크를 버튼으로 올려 닫기만 남지 않게 한다
+  function itemLinks(part) {
+    const photo = photos.get(part.id);
+    const links = [
+      photo?.gallery && [photo.gallery, '장착 사진 · 갤러리'],
+      part.url && part.url !== photo?.page && part.url !== photo?.gallery && [part.url, part.urlLabel || part.source + '에서 보기']
+    ].filter(Boolean);
+    return links.length || !photo?.page ? links : [[photo.page, pageLabel(photo)]];
+  }
   function partPhoto(part, detail = false) {
     const photo = photos.get(part.id);
     const src = photo?.crop
       ? (T.gallery.some(g => g.poster === poster) ? 'media/' + poster : '')
       : photo?.src;
+    // 버튼으로 올린 주소는 사진 설명에서 되풀이하지 않고 출처 이름만 남긴다
+    const page = !detail || !photo?.page ? ''
+      : !itemLinks(part).some(([url]) => url === photo.page) ? ext(photo.page, pageLabel(photo))
+      : photo.thumbnail ? '사진 출처 · ' + esc(photo.thumbnail) : '';
     const info = detail && photo ? `<span class="photo-info">${esc(photo.note)}<br>
       ${src ? photo.credit || (photo.crop ? workshop : '') : ''}
-      ${photo.page ? ext(photo.page, photo.pageLabel || (photo.thumbnail ? photo.thumbnail + ' 원본 보기' : '제품 보기')) : ''}</span>` : '';
+      ${page}</span>` : '';
     const frame = src ? `<span class="photo-frame${photo.thumbnail ? ' thumb' : ''}"><img class="${photo.crop || ''}" alt="" src="${src}"></span>
       <span class="photo-label">참고 사진${photo.thumbnail ? ' · ' + esc(photo.thumbnail) : ''}</span>` : '<span class="photo-frame missing">사진 미등록</span>';
     return `<span class="part-photo">${frame}${info}</span>`;
@@ -282,7 +296,6 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
   function openItem(id) {
     const p = partById(id), dlg = $('#item-dialog');
     if (!p || !dlg) return;
-    const photo = photos.get(id);
     const s = T.status[p.status];
     const rows = [
       ['분류', T.categories[p.category]], ['규격', p.spec], ['메모', p.note],
@@ -290,10 +303,7 @@ ${NAV.map(n => n.group ? [n.name, n.items.filter(id => id !== 'home')] : null).f
     ].filter(r => r[1]);
     const qs = T.quests.filter(q => p.quests.includes(q.id));
     // 바로 갈 곳이 먼저, 닫기는 마지막. 첫 번째 링크만 금색 주 버튼으로 강조한다
-    const links = [
-      photo?.gallery && [photo.gallery, '장착 사진 · 갤러리'],
-      p.url && p.url !== photo?.page && p.url !== photo?.gallery && [p.url, p.urlLabel || p.source + '에서 보기']
-    ].filter(Boolean).map(([url, label], i) => ext(url, label, i ? 'btn' : 'btn btn-gold'));
+    const links = itemLinks(p).map(([url, label], i) => ext(url, label, i ? 'btn' : 'btn btn-gold'));
     dlg.innerHTML = `
 <div class="dialog-body">
   <div class="item-head">

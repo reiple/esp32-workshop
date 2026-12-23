@@ -316,7 +316,7 @@ void setup() {
           </svg>
         </div>
 
-        <div class="c3-pin-strip" aria-label="SuperMini 물리적 핀 배치">
+        <div class="c3-pin-strip" data-c3-strip aria-label="SuperMini 물리적 핀 배치">
           <div>
             <span class="c3-strip-label">위쪽 줄 (안테나 → USB-C)</span>
             <div class="c3-strip-pins">${TOP_PINS.map(p => `<span class="c3-strip-chip${p.includes('SCL') || p.includes('SDA') ? ' is-mint' : p === '5' ? ' is-gold' : ''}">${p}</span>`).join('')}</div>
@@ -327,7 +327,7 @@ void setup() {
           </div>
         </div>
 
-        <div class="c3-box">
+        <div class="c3-box" data-c3-table-box>
           <div class="c3-box-head">
             <h3 data-c3-table-heading>${def.tableHeading}</h3>
             <span class="c3-hint">선이나 행을 클릭·호버하면 해당 배선만 강조됩니다</span>
@@ -507,6 +507,19 @@ void setup() {
         highlightWire(wire);
       }
     }
+
+    // 작은 화면에서는 배선표를 그림보다 먼저 둔다. CSS 로 순서만 바꾸면 Tab·읽기 순서가 어긋나므로 요소를 실제로 옮긴다
+    const tableBox = root.querySelector('[data-c3-table-box]');
+    const pinStrip = root.querySelector('[data-c3-strip]');
+    const narrow = window.matchMedia('(max-width: 680px)');
+    function placeTable() {
+      if (!root.isConnected) { narrow.removeEventListener('change', placeTable); return; }
+      const focused = tableBox.contains(document.activeElement) ? document.activeElement : null;
+      (narrow.matches ? banner : pinStrip).after(tableBox);
+      focused?.focus({ preventScroll: true });
+    }
+    narrow.addEventListener('change', placeTable);
+    placeTable();
 
     tabs.forEach(btn => {
       btn.addEventListener('click', () => setMode(btn.dataset.c3Mode));
