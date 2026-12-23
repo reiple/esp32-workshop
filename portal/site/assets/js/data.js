@@ -53,7 +53,7 @@ window.TOY = {
       steps: ['OLED에 흰색 테스트 문구 표시', '큐브와 OLED의 위치를 바꿔 가며 반사상 확인', '글자 좌우 방향과 밝기 조정'],
       record: [], guide: 'mirror' },
     { id: 'robot', name: 'OLED 표정 로봇', tag: 'MAIN', summary: 'OLED에 눈을 그리고, 터치하면 표정이 바뀌는 작은 로봇을 만듭니다.',
-      steps: ['I2C 주소 검색 후 눈 모양 출력', 'GPIO4 터치에 표정 변경 연결', '케이스에 넣어 조립'],
+      steps: ['OLED에 눈 모양 출력', 'GPIO4 터치에 표정 변경 연결', '케이스에 넣어 조립'],
       record: [{ step: 0, date: '2026.12.12', source: '갤러리 ‘표정 표시’', href: '#gallery/2026-12-12-face' }], guide: 'touch' },
     { id: 'amoled', name: 'AMOLED 대시보드', tag: 'SIDE', summary: 'ESP32-S3 AMOLED 터치 보드로 정보 화면을 만듭니다.',
       steps: ['보드 모델명 확인', '제조사 화면 예제 실행', '터치로 정보 화면 전환'],

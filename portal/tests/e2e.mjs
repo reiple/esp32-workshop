@@ -174,7 +174,7 @@ try {
     check('미등록 코드는 사진 없음 표시', await evaluate(`document.querySelector('[data-item-id="jumper-mf"]').textContent.includes('사진 미등록')`));
     check('상태 집계 반영 (보유 7 · 배송 대기 3)', s.chips.includes('보유 7') && s.chips.includes('배송 대기 3'), s.chips.join(','));
     check('푸터에 Notion 동기화 시각', /Notion 동기화 · \d{4}\.\d{2}\.\d{2} \d{2}:\d{2}/.test(s.foot), s.foot);
-    check('부품창고에 갱신 주기 안내', s.source.includes('매일 오전 9시 갱신'), s.source);
+    check('부품창고에 자동 반영 안내와 마지막 동기화 시각, 고정된 시각 없음', s.source.includes('Notion 기록을 자동으로 반영합니다') && /\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}/.test(s.source) && !s.source.includes('오전 9시'), s.source);
     await go('#home');
     check('홈 도착 예정에 새 부품 · 도착한 OLED 7핀 제외', await evaluate(`(() => { const t = document.querySelector('.incoming').textContent; return t.includes('점퍼선 M-F 40p') && t.includes('12/20') && !t.includes('OLED 0.96인치 7핀'); })()`));
     await go('#roadmap');
@@ -640,7 +640,7 @@ try {
   })()`);
   check('M5Stack GIF 클릭으로 정지 → 정적 PNG 전환 및 aria-pressed="true"',
     m5ClickPaused.pausedClass && m5ClickPaused.pressed === 'true' && m5ClickPaused.label.includes('애니메이션 재생') &&
-    m5ClickPaused.src === 'assets/img/m5stack/voice-companion-still.png' && m5ClickPaused.w === 480 && m5ClickPaused.h === 360,
+    m5ClickPaused.src === 'assets/img/m5stack/voice-companion-still.png?v=adventure1' && m5ClickPaused.w === 480 && m5ClickPaused.h === 360,
     JSON.stringify(m5ClickPaused));
   // 데스크톱 정지 상태 스크린샷 (3종 모두 정지 상태로 찍기)
   await evaluate(`document.querySelectorAll('[data-m5-toggle][aria-pressed="false"]').forEach(b => b.click())`);
@@ -657,7 +657,7 @@ try {
   })()`);
   check('M5Stack GIF 재클릭으로 재생 복귀',
     !m5ClickPlay.pausedClass && m5ClickPlay.pressed === 'false' && m5ClickPlay.label.includes('애니메이션 정지') &&
-    m5ClickPlay.src === 'assets/img/m5stack/voice-companion.gif', JSON.stringify(m5ClickPlay));
+    m5ClickPlay.src === 'assets/img/m5stack/voice-companion.gif?v=adventure1', JSON.stringify(m5ClickPlay));
 
   // 키보드 Enter / Space 토글 (pomodoro 카드, 현재 paused 상태에서 Space → 재생, Enter → 정지)
   await evaluate(`document.querySelector('[data-m5-preview="pomodoro"] [data-m5-toggle]').focus()`);
@@ -700,7 +700,7 @@ try {
   check('prefers-reduced-motion: reduce 시 GIF 3종 모두 초기 정적 PNG 표시',
     m5Reduced.length === 3 &&
     m5Reduced.every(it => it.paused && it.pressed === 'true' && it.label.includes('애니메이션 재생') &&
-      it.state.includes('움직임 줄이기') && it.src.endsWith('-still.png') && it.w === 480 && it.h === 360),
+      it.state.includes('움직임 줄이기') && it.src.split('?')[0].endsWith('-still.png') && it.w === 480 && it.h === 360),
     JSON.stringify(m5Reduced));
   // reduced-motion 상태에서도 수동 재생 버튼으로 개별 재생 가능 확인
   await evaluate(`document.querySelector('[data-m5-preview="briefing"] [data-m5-toggle]').click()`);

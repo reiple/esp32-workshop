@@ -176,10 +176,10 @@ test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아
     'M5Stack CoreS3 SE', 'ESP32-S3', '16MB Flash', '8MB PSRAM', '320×240',
     'ES7210', 'AW88298', 'AXP2101', '배터리 하단 모듈 미포함',
     'AI 음성 비서 로봇', '데스크 포모도로 &amp; 레트로 사운드보드', '공방 음성 브리핑 단말',
-    'assets/img/m5stack/voice-companion.gif',
+    'assets/img/m5stack/voice-companion.gif?v=',
     'assets/img/m5stack/pomodoro-soundboard.gif',
     'assets/img/m5stack/workshop-briefing.gif',
-    'assets/img/m5stack/voice-companion-still.png',
+    'assets/img/m5stack/voice-companion-still.png?v=',
     'assets/img/m5stack/pomodoro-soundboard-still.png',
     'assets/img/m5stack/workshop-briefing-still.png',
     'data-m5-toggle',
@@ -195,7 +195,7 @@ test('M5Stack 도전: 사양·아이디어 3종·부품창고 연동·메뉴 아
   vm.runInNewContext(src, rctx);
   const htmlReduced = rctx.window.m5stackChallenge(esc, ext, T);
   assert.equal((htmlReduced.match(/aria-pressed="true"/g) || []).length, 3, 'reduced-motion 초기 상태는 3종 모두 정지(aria-pressed=true)');
-  assert.equal((htmlReduced.match(/src="assets\/img\/m5stack\/[a-z-]+-still\.png"/g) || []).length, 3, 'reduced-motion 초기 src는 정적 PNG 3종');
+  assert.equal((htmlReduced.match(/src="assets\/img\/m5stack\/[a-z-]+-still\.png(\?v=\w+)?"/g) || []).length, 3, 'reduced-motion 초기 src는 정적 PNG 3종');
   assert.ok(htmlReduced.includes('애니메이션 재생'), 'reduced-motion 초기 버튼 라벨은 애니메이션 재생');
 
   const htmlShipping = mctx.window.m5stackChallenge(esc, ext, {

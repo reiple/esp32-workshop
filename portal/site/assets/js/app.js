@@ -290,7 +290,7 @@ ${shipping.length ? `
 </section>
 <p class="count" id="inv-count" aria-live="polite"></p>
 <section class="slots" id="inv-grid"></section>
-<p class="fine" id="inv-source">부품 정보: ${esc(sourceLabel())}${T.sync ? ' (매일 오전 9시 갱신)' : ''} · 구매처 링크는 새 탭에서 열립니다.</p>
+<p class="fine" id="inv-source">부품 정보: ${esc(sourceLabel())}${T.sync ? ' · Notion 기록을 자동으로 반영합니다' : ''} · 구매처 링크는 새 탭에서 열립니다.</p>
 <dialog id="item-dialog" aria-labelledby="item-title"></dialog>`;
   }
   function filterParts() {
@@ -399,7 +399,7 @@ ${shipping.length ? `
     <h3>의뢰하는 법</h3>
     <ol class="bullets">
       <li>출력할 케이스 모델(예: MakerWorld의 BOBO 3.0)을 고릅니다.</li>
-      <li>Notion <b>ESP32 부품창고</b>에 분류 ‘케이스’, 상태 ‘출력 요청’으로 행을 추가하고 링크를 적습니다. 동기화(매일 오전 9시)가 성공한 뒤 페이지를 새로 열면 이 목록에 나타납니다.</li>
+      <li>Notion <b>ESP32 부품창고</b>에 분류 ‘케이스’, 상태 ‘출력 요청’으로 행을 추가하고 링크를 적습니다. Notion 기록을 자동으로 반영하며, 동기화가 성공한 뒤 페이지를 새로 열면 이 목록에 나타납니다.</li>
       <li>${esc(p.name)}께 모델과 필요한 수량을 전달합니다.</li>
       <li>완성된 케이스를 받으면 상태를 ‘보유’로 바꿔 의뢰를 마무리합니다.</li>
     </ol>
