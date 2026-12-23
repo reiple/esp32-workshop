@@ -14,6 +14,10 @@ const BASE = args[0] || 'http://127.0.0.1:18081';
 const SHOTS = args[1] || '';
 const BOBO_MODEL = 'https://makerworld.com/en/models/2894614';
 const BOBO_GALLERY = 'https://esp32.reiden.net/#gallery/2026-12-22-bobo-oled';
+const museMenuIcon = `(() => {
+  const icon = document.querySelector('#sub-challenges a[href="#muse-cores3"] canvas[data-menu="m5stack"]');
+  return icon?.width === 10 && icon.height === 10;
+})()`;
 const boboLinks = `(() => {
   const dialog = document.querySelector('#item-dialog[open]');
   const links = [...(dialog?.querySelectorAll('a') || [])];
@@ -185,6 +189,17 @@ try {
     await go('#robot/model');
     await until('로봇 모델 사진 내려받기', `[...document.querySelectorAll('#robot-model figure img')].every(i => i.complete)`);
     check('로봇 모델 사진', await evaluate(`[...document.querySelectorAll('#robot-model figure img')].filter(i => i.naturalWidth > 0).length === 6`));
+    await go('#muse-cores3', true);
+    check('공개 Muse Gadgets 단계와 CoreS3 SE 부품 링크', await evaluate(`
+      document.querySelector('main h1')?.textContent === 'CoreS3 SE Muse Gadgets' &&
+      document.querySelectorAll('.muse-cores3 section').length === 6 &&
+      !!document.querySelector('.muse-cores3 a[href="#inventory/item-m5-cores3-se"]')`));
+    check('공개 도전 과제 메뉴의 Muse Gadgets 아이콘', await evaluate(museMenuIcon));
+    await go('#muse-cores3/korean');
+    check('공개 한글 자막 단계 초점과 OTA 슬롯 안내', await evaluate(`
+      document.activeElement.id === 'muse-cores3-korean' &&
+      document.activeElement.textContent.includes('0x420000')`));
+    await shot('muse-cores3');
     check('JS 오류·리소스 오류 없음', errors.length === 0, errors.join(' | '));
     throw Object.assign(new Error('done'), { done: true });
   }
@@ -443,6 +458,7 @@ try {
   const subs = await evaluate(`[...document.querySelectorAll('#nav .sub')].map(u => [...u.querySelectorAll('a')].map(a => a.dataset.route).join(','))`);
   check('작업실·모험·도전 과제 하위 메뉴 순서',
     subs[0] === 'home,inventory,pinout,log,links' && subs[1] === 'quests,guides,roadmap' && subs[2] === 'robot,m5stack,openglass,muse-cores3', subs.join(' | '));
+  check('도전 과제 하위 메뉴에 Muse Gadgets 보드 아이콘 표시', await evaluate(museMenuIcon));
   check('홈 도전 과제에 M5Stack 도전 타일과 픽셀 아이콘 표시', await evaluate(`(() => {
     const a = document.querySelector('.tiles a[href="#m5stack"]');
     const c = a?.querySelector('canvas[data-menu="m5stack"]');

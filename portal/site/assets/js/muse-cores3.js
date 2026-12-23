@@ -26,7 +26,7 @@
       <li><strong>오디오</strong> AW88298 스피커 앰프, ES7210 듀얼 마이크 입력</li>
       <li><strong>전원과 I/O</strong> AXP2101 PMU, AW9523B I/O 확장기</li>
     </ul>
-    <p>이 부품은 일반 CoreS3와 같습니다. SE 구성에서 빠진 카메라·IMU·근접 센서·하단 배터리는 USB 전원으로 진행한 Muse 실습에 필요하지 않았습니다.</p>
+    <p>위 구성은 일반 CoreS3와 같습니다. SE 구성에서 빠진 카메라·IMU·근접 센서·지자기 센서·하단 배터리는 USB 전원으로 진행한 Muse 실습에 필요하지 않았습니다.</p>
     <div class="actions">
       <a class="btn btn-gold" href="${hasPart ? '#inventory/item-m5-cores3-se' : '#inventory'}">${hasPart ? '부품창고에서 CoreS3 SE 보기' : '부품창고 열기'}</a>
       ${ext(boardDocs, 'CoreS3 SE 하드웨어 문서', 'btn')}
@@ -37,7 +37,7 @@
     <h2 id="muse-cores3-connect-title">2. USB로 다운로드 모드에 들어가기</h2>
     <ol>
       <li>데이터 전송용 USB-C 케이블로 보드를 PC에 연결합니다.</li>
-      <li>측면 <strong>Reset</strong> 버튼을 2~3초 눌러 내부 초록 LED가 켜지면 손을 뗍니다. 보드가 다운로드 모드로 들어갑니다.</li>
+      <li>하단 <strong>Reset</strong> 버튼을 2~3초 눌러 내부 초록 LED가 켜지면 손을 뗍니다. 보드가 다운로드 모드로 들어갑니다.</li>
       <li>Windows 장치 관리자에서 새 COM 포트와 USB VID:PID <code>303A:1001</code>을 확인합니다.</li>
     </ol>
   </section>
@@ -80,7 +80,7 @@
     <p><code>CONFIG_MUSE_CJK_FONT=y</code>가 활성화되어 GNU Unifont가 약 1.2 MB 추가됩니다. <strong class="warn-text"><code>muse-cjk-noto</code>에는 한글 글리프가 없으므로 한글 자막용 빌드에 사용하지 않습니다.</strong></p>
     <h3>앱 영역만 쓰기</h3>
     <ol>
-      <li>기존 프리빌드·새 빌드·실기에서 읽은 파티션 테이블이 모두 일치하는지 비교했습니다. 다시 작업할 때도 테이블과 현재 부팅 슬롯이 일치하는지 확인한 뒤 진행합니다.</li>
+      <li>기존 프리빌드·새 빌드·실기에서 읽은 파티션 테이블이 모두 일치하는지 비교했습니다. 다시 작업할 때도 테이블을 대조하고 현재 부팅 슬롯을 확인한 뒤 진행합니다. OTA 업데이트 후에는 한글 글꼴이 빠진 펌웨어가 <code>0x420000</code> 슬롯에서 부팅될 수 있으며, 이때 <code>0x20000</code>에만 쓰면 새 한글 빌드로 부팅되지 않습니다.</li>
       <li><code>erase-flash</code> 없이 <code>0x20000</code>에 앱 바이너리만 <code>write-flash</code>하고 같은 주소를 <code>verify-flash</code>로 검증했습니다. 이번 빌드에서 쓴 범위는 <code>0x20000~0x390FFF</code>였습니다.</li>
       <li>NVS의 페어링 정보·Wi-Fi 설정·SDK 토큰을 모두 보존했습니다. 재부팅 후 재페어링 없이 자동 재연결됐고, <strong>PWR</strong> 버튼을 누른 채 한국어로 말하자 화면에 한글 자막이 정상 표시됐습니다.</li>
     </ol>
@@ -96,7 +96,7 @@
     <p>기본 푸시투톡은 음성을 입력받고 답변을 텍스트 자막으로 표시합니다. 스피커로 실시간 답변을 들으려면 펌웨어 빌드에서 실험적 옵션 <code>CONFIG_MUSE_REALTIME_VOICE=y</code>를 켭니다. 이 모드에서 <strong>PWR</strong>를 짧게 누르면 통화를 시작하거나 종료하고, 길게 누르면 음성 메모를 녹음합니다.</p>
     <h3>핫스팟과 배터리</h3>
     <p>Muse 연결에 Wi-Fi가 필요합니다. 밖에서는 보드의 <strong>Settings → Wi-Fi</strong>에 휴대폰 모바일 핫스팟을 등록합니다.</p>
-    <p>CoreS3 SE에는 배터리가 들어 있지 않습니다. USB-C 보조배터리를 연결하거나 공방에서 검토한 공식 모듈을 납땜 없이 결합할 수 있습니다.</p>
+    <p>CoreS3 SE에는 배터리가 들어 있지 않습니다. USB-C 보조배터리를 연결하거나 아래 공식 모듈을 납땜 없이 결합할 수 있습니다. 세 모듈의 실기 장착은 확인 전입니다.</p>
     <ul>
       <li><strong>M5GO Battery Bottom3</strong> · 500 mAh, CoreS3 시리즈용</li>
       <li><strong>Module13.2 Battery M120</strong> · 1500 mAh, 외출용으로 추천</li>

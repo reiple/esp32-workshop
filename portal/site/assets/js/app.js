@@ -762,7 +762,7 @@ ${LESSONS.map((l, i) => `
   }
 
   function buildNav() {
-    const link = (id, cls = '') => `<a class="${cls}" href="#${id}" data-route="${id}"><canvas class="sprite" data-menu="${id}" aria-hidden="true"></canvas><span>${esc(navLabel(id))}</span></a>`;
+    const link = (id, cls = '') => `<a class="${cls}" href="#${id}" data-route="${id}"><canvas class="sprite" data-menu="${menu(id).icon || id}" aria-hidden="true"></canvas><span>${esc(navLabel(id))}</span></a>`;
     $('#nav').innerHTML = `<ul class="nav-top">${NAV.map(n => n.route ? `<li>${link(n.route, 'top-link')}</li>` : `
 <li class="nav-group">
   <button type="button" class="top-link" aria-expanded="false" aria-controls="sub-${n.group}"><canvas class="sprite" data-menu="${n.icon}" aria-hidden="true"></canvas><span>${esc(n.name)}</span><span class="caret" aria-hidden="true">▾</span></button>
