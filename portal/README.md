@@ -195,32 +195,25 @@ bash deploy/deploy.sh
 ### 서버 구성 (personal-server, DigitalOcean 1 vCPU / 1 GB)
 
 ```
-브라우저 ──HTTPS──▶ live-talk-caddy-1 (:80/:443, Let's Encrypt)
-                       ├─ live.reiden.net  ──▶ web:80              (live-talk)
+브라우저 ──HTTPS──▶ caddy (:80/:443, Let's Encrypt, ~/caddy)
+                       ├─ live.reiden.net                         (live-talk)
                        └─ esp32.reiden.net ──▶ esp32-toy-web:8080   (이 포털, ~/esp32-toy)
                                                   ├─ /data/parts.json ◀── esp32-toy-sync ◀── Orca 자동화 (매일 오전 9시)
                                                   └─ /media/  ◀── ~/esp32-toy/media (갤러리 영상, gallery.sh)
 ```
 
-- **웹 컨테이너:** 호스트 포트를 열지 않고 `live-talk_default` 네트워크에 `esp32-toy-web` 별칭으로 붙습니다.
+- **웹 컨테이너:** 호스트 포트를 열지 않고 서버에 이미 만들어진 외부 Docker 네트워크 `edge`에 `esp32-toy-web` 별칭으로 붙습니다.
 - **동기화 컨테이너:** 자체 네트워크(인터넷 연결용)만 씁니다.
 - **실행 제약:** 두 컨테이너 모두 비루트, 읽기 전용 파일시스템, `cap_drop: ALL`, `no-new-privileges`로 실행됩니다. 메모리 한도는 웹 32MB, 동기화 64MB입니다(실사용 약 5MB / 34MB).
-- **서비스 이름:** compose 서비스 이름은 **`web`이 아닌 고유한 이름**이어야 합니다. 서비스 이름이 공유 네트워크의 별칭이 되어 live-talk의 `web`과 겹치기 때문입니다.
+- **서비스 이름:** compose 서비스 이름은 공유 네트워크의 별칭이 되므로 다른 사이트와 겹치지 않게 고유한 이름을 씁니다.
 - **동기화 헬스체크:** 3시간 넘게 성공하지 못할 때만 비정상으로 봅니다. Notion이 잠깐 장애여도 배포는 롤백되지 않습니다.
-- **Caddy 블록:** 원본은 `deploy/Caddyfile.snippet`이고, live-talk 저장소의 `deploy/Caddyfile`에도 같은 내용이 있어야 합니다(reiple/live-talk PR #18).
+- **Caddy 블록:** 원본은 `deploy/Caddyfile.snippet`이고, Orca 봇 **Digitalocean 관리자**가 공용 Caddy의 `~/caddy/conf/Caddyfile`에 반영합니다.
 - **SSH 접속 제한:** 서버 ufw가 짧은 시간의 연속 SSH 접속을 제한해서, 배포 스크립트는 접속을 3번으로 줄였습니다.
 - **Windows에서 SSH:** ssh-agent에 키가 올라가 있는 `C:/Windows/System32/OpenSSH/ssh.exe`를 씁니다. Git Bash의 ssh는 암호 걸린 키를 쓰지 못합니다.
 
-### caddy 설정을 바꿀 때 주의
+### 공용 Caddy 설정 반영
 
-live-talk 배포는 Caddyfile을 새 파일(새 inode)로 교체하지만, caddy 컨테이너는 재생성되지 않습니다. 그래서 실행 중인 caddy는 예전 파일을 계속 봅니다. 컨테이너를 재시작하면 새 파일을 읽는다는 것은 실험으로 확인했습니다. 서버에서 설정을 바꾼 뒤에는 현재 파일을 컨테이너에 넣고, 끊김 없이 reload하세요.
-
-```bash
-cd ~/live-talk
-docker compose exec -T caddy sh -c 'cat > /tmp/Caddyfile.current' < Caddyfile
-docker compose exec -T caddy caddy validate --config /tmp/Caddyfile.current --adapter caddyfile </dev/null
-docker compose exec -T caddy caddy reload   --config /tmp/Caddyfile.current --adapter caddyfile </dev/null
-```
+공용 Caddy 설정을 바꿀 때는 **Digitalocean 관리자**에게 변경할 블록을 전달합니다. 관리자는 서버의 `~/caddy/conf/Caddyfile`을 수정한 뒤 `caddy` 컨테이너에서 `caddy validate`로 확인하고, 성공하면 `caddy reload`를 실행합니다. `~/caddy/conf` 디렉터리 전체가 읽기 전용으로 연결되어 파일을 교체해도 컨테이너에서 새 파일을 읽을 수 있습니다. 반영 후 `https://esp32.reiden.net`의 응답을 확인합니다.
 
 ## 라이선스 메모
 
